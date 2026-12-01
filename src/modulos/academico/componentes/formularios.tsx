@@ -2,7 +2,7 @@ import type { AlunoDetalhe } from "../servicos/alunos";
 import type { ProfessorDetalhe } from "../servicos/professores";
 import type { TurmaDetalhe } from "../servicos/turmas";
 import { CampoAreaTexto, CampoCaixa, CampoSelecao, CampoTexto } from "./campos";
-import { OPCOES_SITUACAO_MATRICULA, OPCOES_SITUACAO_TURMA, OPCOES_UF } from "./exibicao";
+import { OPCOES_FUNCAO_PROFESSOR, OPCOES_SITUACAO_MATRICULA, OPCOES_SITUACAO_TURMA, OPCOES_UF } from "./exibicao";
 
 // Conjuntos de campos de cada cadastro, usados dentro de um FormularioAcao.
 
@@ -45,6 +45,9 @@ export function CamposProfessor({ professor }: { professor?: ProfessorDetalhe })
   return (
     <>
       <CampoTexto rotulo="Nome" name="nome" defaultValue={professor?.nome} required largo />
+      <CampoSelecao rotulo="Função" name="funcao" opcoes={OPCOES_FUNCAO_PROFESSOR} defaultValue={professor?.funcao ?? "professor"} />
+      <CampoTexto rotulo="Área" name="area" defaultValue={professor?.area} placeholder="Ex.: Transplante Capilar & Tricologia" />
+      <CampoTexto rotulo="Cidade" name="cidade" defaultValue={professor?.cidade} placeholder="Ex.: Goiânia - GO" />
       <CampoTexto rotulo="E-mail" name="email" type="email" defaultValue={professor?.email} />
       <CampoTexto rotulo="Telefone" name="telefone" defaultValue={professor?.telefone} />
       <CampoTexto rotulo="CRM" name="crm" defaultValue={professor?.crm} />

@@ -46,3 +46,12 @@ describe("data de nascimento", () => {
     }
   });
 });
+
+describe("esquemaProfessor: função, área e cidade", () => {
+  it("função começa como professor e só aceita as conhecidas; vazios viram null", () => {
+    const p = esquemaProfessor.parse({ nome: "Dr. Ana", area: "", cidade: " Goiânia " });
+    expect(p).toMatchObject({ funcao: "professor", area: null, cidade: "Goiânia" });
+    expect(esquemaProfessor.parse({ nome: "Dr. Ana", funcao: "coordenador" }).funcao).toBe("coordenador");
+    expect(esquemaProfessor.safeParse({ nome: "Dr. Ana", funcao: "reitor" }).success).toBe(false);
+  });
+});

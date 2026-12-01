@@ -6,7 +6,8 @@ import { exigirPermissao } from "@/lib/sessao";
 import { z } from "zod";
 import { SITUACOES_TURMA, esquemaAluno, esquemaMatricula, esquemaProfessor, esquemaTurma } from "../esquemas/academico";
 import { criarAluno, editarAluno, editarMatricula, matricularAluno } from "../servicos/alunos";
-import { criarProfessor, definirAtivoProfessor, editarProfessor } from "../servicos/professores";
+import { lerFoto } from "@/modulos/core/servicos/perfil";
+import { criarProfessor, definirAtivoProfessor, editarProfessor, salvarFotoProfessor } from "../servicos/professores";
 import { criarTurma, definirSituacaoTurma, editarTurma, excluirTurma } from "../servicos/turmas";
 
 const revalidarAcademico = () => revalidatePath("/academico", "layout");
@@ -129,6 +130,17 @@ export async function editarProfessorAcao(_: EstadoAcao, formData: FormData): Pr
     await editarProfessor(ator, campo(formData, "id"), esquemaProfessor.parse(dadosDoFormulario(formData)));
     revalidarAcademico();
     return { ok: true, mensagem: "Professor atualizado." };
+  } catch (erro) {
+    return tratarErroAcao(erro);
+  }
+}
+
+export async function salvarFotoProfessorAcao(id: string, formData: FormData): Promise<EstadoAcao> {
+  try {
+    const ator = await exigirPermissao("academico:gerenciar");
+    await salvarFotoProfessor(ator, idDaAcao(id), await lerFoto(formData));
+    revalidarAcademico();
+    return { ok: true, mensagem: "Foto atualizada." };
   } catch (erro) {
     return tratarErroAcao(erro);
   }

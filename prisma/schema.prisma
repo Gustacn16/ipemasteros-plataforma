@@ -953,20 +953,45 @@ model Matricula {
 }
 
 model Professor {
-  id             String    @id @default(cuid())
-  nome           String    @db.VarChar(150)
-  email          String?   @db.VarChar(150)
-  telefone       String?   @db.VarChar(20)
-  crm            String?   @db.VarChar(20)
-  crmUf          String?   @map("crm_uf") @db.Char(2)
-  especialidade  String?   @db.VarChar(120)
-  dataNascimento DateTime? @map("data_nascimento") @db.Date
-  miniCurriculo  String?   @map("mini_curriculo") @db.Text
-  ativo          Boolean   @default(true)
-  criadoEm       DateTime  @default(now()) @map("criado_em")
-  atualizadoEm   DateTime  @updatedAt @map("atualizado_em")
+  id               String          @id @default(cuid())
+  nome             String          @db.VarChar(150)
+  email            String?         @db.VarChar(150)
+  telefone         String?         @db.VarChar(20)
+  crm              String?         @db.VarChar(20)
+  crmUf            String?         @map("crm_uf") @db.Char(2)
+  especialidade    String?         @db.VarChar(120)
+  dataNascimento   DateTime?       @map("data_nascimento") @db.Date
+  funcao           FuncaoProfessor @default(professor)
+  /// Área de atuação, ex.: "Transplante Capilar & Tricologia", "Plantonista".
+  area             String?         @db.VarChar(80)
+  cidade           String?         @db.VarChar(80)
+  /// Troca a URL da foto (?v=) quando ela muda.
+  fotoAtualizadaEm DateTime?       @map("foto_atualizada_em")
+  miniCurriculo    String?         @map("mini_curriculo") @db.Text
+  ativo            Boolean         @default(true)
+  criadoEm         DateTime        @default(now()) @map("criado_em")
+  atualizadoEm     DateTime        @updatedAt @map("atualizado_em")
+
+  foto FotoProfessor?
 
   @@map("professores")
+}
+
+enum FuncaoProfessor {
+  professor
+  coordenador
+}
+
+/// Foto do professor, já reduzida no navegador como a do usuário (ADR 0004).
+model FotoProfessor {
+  professorId  String   @id @map("professor_id")
+  dados        Bytes    @db.MediumBlob
+  tipo         String   @db.VarChar(20)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  professor Professor @relation(fields: [professorId], references: [id], onDelete: Cascade)
+
+  @@map("fotos_professores")
 }
 
 // ─── Comercial: Meta Ads ────────────────────────────────────────────────────

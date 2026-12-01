@@ -20,6 +20,10 @@ export const ROTULO_SITUACAO_MATRICULA: Record<SituacaoMatricula, string> = {
   cancelada: "Cancelada",
 };
 
+export const FUNCOES_PROFESSOR = ["professor", "coordenador"] as const;
+export type FuncaoProfessor = (typeof FUNCOES_PROFESSOR)[number];
+export const ROTULO_FUNCAO_PROFESSOR: Record<FuncaoProfessor, string> = { professor: "Professor", coordenador: "Coordenador" };
+
 export const UFS = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
   "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
@@ -123,6 +127,9 @@ export const esquemaProfessor = z.object({
   crm: textoOpcional(20),
   crmUf,
   dataNascimento: diaOpcional,
+  funcao: z.enum(FUNCOES_PROFESSOR, "Função inválida").default("professor"),
+  area: textoOpcional(80),
+  cidade: textoOpcional(80),
   especialidade: textoOpcional(120),
   miniCurriculo: textoOpcional(10000),
 });

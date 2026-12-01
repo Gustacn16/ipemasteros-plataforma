@@ -6,7 +6,7 @@ import { Button } from "@/componentes/ui/button";
 import { LADO_FOTO } from "../regras/perfil";
 
 /** Recorta o centro em quadrado e reduz para LADO_FOTO px em JPEG (~50 KB). */
-async function prepararFoto(arquivo: File): Promise<File> {
+export async function prepararFoto(arquivo: File): Promise<File> {
   const imagem = await createImageBitmap(arquivo);
   const lado = Math.min(imagem.width, imagem.height);
   const canvas = document.createElement("canvas");
