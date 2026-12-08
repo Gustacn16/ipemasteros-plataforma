@@ -1,13 +1,14 @@
 "use client";
 
-import { ChevronDownIcon, PencilIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import { ChevronDownIcon, FilePlusIcon, PencilIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { NovaLista, NovoEspaco } from "./dialogos-estrutura";
 import { EditarLista } from "./editar-lista";
+import { ArvorePaginas, useCriarPagina, type PaginaMenu } from "./pagina/arvore-paginas";
 
-export type EspacoMenu = { id: string; nome: string; cor: string; listas: { id: string; nome: string }[] };
+export type EspacoMenu = { id: string; nome: string; cor: string; listas: { id: string; nome: string }[]; paginas: PaginaMenu[] };
 
 type Props = {
   espacos: EspacoMenu[] | null;
@@ -32,6 +33,22 @@ function ItemLink({ href, children, recuo }: { href: string; children: React.Rea
     >
       {children}
     </Link>
+  );
+}
+
+function BotaoNovaPagina({ espaco }: { espaco: EspacoMenu }) {
+  const { criar, pendente } = useCriarPagina();
+  return (
+    <button
+      type="button"
+      className={botaoIcone}
+      disabled={pendente}
+      onClick={() => criar(espaco.id)}
+      aria-label={`Nova página em ${espaco.nome}`}
+      title="Nova página"
+    >
+      <FilePlusIcon className="size-3.5" />
+    </button>
   );
 }
 
@@ -70,12 +87,13 @@ function ArvoreEspacos({ espacos, podeCriarEspaco, podeCriarLista }: Props & { e
                 espacoId={espaco.id}
                 espacoNome={espaco.nome}
                 gatilho={
-                  <button type="button" className={botaoIcone} aria-label={`Nova lista em ${espaco.nome}`}>
+                  <button type="button" className={botaoIcone} aria-label={`Nova lista em ${espaco.nome}`} title="Nova lista">
                     <PlusIcon className="size-3.5" />
                   </button>
                 }
               />
             )}
+            {podeCriarLista && <BotaoNovaPagina espaco={espaco} />}
           </div>
           {espaco.listas.map((lista) =>
             podeCriarLista ? (
@@ -106,6 +124,7 @@ function ArvoreEspacos({ espacos, podeCriarEspaco, podeCriarLista }: Props & { e
               </ItemLink>
             ),
           )}
+          <ArvorePaginas espacoId={espaco.id} paginas={espaco.paginas} podeGerenciar={podeCriarLista} />
         </div>
       ))}
     </div>
