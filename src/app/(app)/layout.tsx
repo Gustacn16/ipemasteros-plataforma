@@ -4,12 +4,14 @@ import { exigirUsuario } from "@/lib/sessao";
 import { contarSinaisNovos } from "@/modulos/espiao/servicos/visao";
 import { PainelNexu } from "@/modulos/nexu/componentes/painel-nexu";
 import { ehResponsavelNoPlanejamento } from "@/modulos/planejamento/servicos/lancamento";
+import { contarMencoesNaoLidas } from "@/modulos/tarefas/servicos/comentarios";
 import { MenuNavegacao, type ItemMenu } from "./menu-navegacao";
 
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
   const usuario = await exigirUsuario();
   // Falhar a contagem não pode derrubar o menu.
   const sinaisNovos = temPermissao(usuario.papel, "espiao:ver") ? await contarSinaisNovos(usuario.id).catch(() => 0) : 0;
+  const mencoesNaoLidas = await contarMencoesNaoLidas(usuario).catch(() => 0);
   // Quem não vê o planejamento, mas é responsável por algum indicador, entra só para lançar.
   const verPlanejamento = temPermissao(usuario.papel, "planejamento:ver");
   const lancaPlanejamento =
@@ -18,7 +20,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
       : false;
   const modulos: ItemMenu[] = [
     { href: "/inicio", rotulo: "Início", icone: "inicio" },
-    ...(temPermissao(usuario.papel, "tarefas:usar") ? [{ href: "/tarefas", rotulo: "Tarefas", icone: "tarefas" } as const] : []),
+    ...(temPermissao(usuario.papel, "tarefas:usar") ? [{ href: "/tarefas", rotulo: "Tarefas", icone: "tarefas", contador: mencoesNaoLidas } as const] : []),
     ...(temPermissao(usuario.papel, "conteudo:usar") ? [{ href: "/conteudo", rotulo: "Conteúdo", icone: "conteudo" } as const] : []),
     ...(temPermissao(usuario.papel, "agenda:usar") ? [{ href: "/agenda", rotulo: "Agenda", icone: "agenda" } as const] : []),
     ...(temPermissao(usuario.papel, "academico:ver") ? [{ href: "/academico", rotulo: "Acadêmico", icone: "academico" } as const] : []),

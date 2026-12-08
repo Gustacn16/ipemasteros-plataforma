@@ -1,3 +1,4 @@
+import { MessageSquareIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChipSituacao } from "@/componentes/chip-situacao";
@@ -26,6 +27,18 @@ function comSubs(tarefa: TarefaResumo, subsPorPai: Map<string, TarefaResumo[]>) 
   ];
 }
 
+function ContadorComentarios({ total }: { total: number }) {
+  if (total === 0) return null;
+  return (
+    <span
+      className="text-muted-foreground inline-flex shrink-0 items-center gap-1 text-xs tabular-nums"
+      title={`${total} ${total === 1 ? "comentário" : "comentários"}`}
+    >
+      <MessageSquareIcon className="size-3" aria-hidden /> {total}
+    </span>
+  );
+}
+
 function Linha({ tarefa, href, sub }: { tarefa: TarefaResumo; href: string; sub?: boolean }) {
   return (
     <tr className="hover:bg-muted/50 border-t">
@@ -43,6 +56,7 @@ function Linha({ tarefa, href, sub }: { tarefa: TarefaResumo; href: string; sub?
             {sub && <span aria-hidden>↳ </span>}
             {tarefa.titulo}
           </Link>
+          <ContadorComentarios total={tarefa._count.comentarios} />
           {tarefa.etiquetas.slice(0, 2).map(({ etiqueta }) => (
             <SeloEtiqueta key={etiqueta.id} etiqueta={etiqueta} className="hidden max-w-28 shrink-0 @4xl:inline-flex" />
           ))}
@@ -87,6 +101,7 @@ function CartaoLinha({ tarefa, status, href, sub }: { tarefa: TarefaResumo; stat
           <ChipStatus nome={status.nome} cor={status.cor} />
           {tarefa.dataEntrega && <ChipPrazo dataEntrega={tarefa.dataEntrega} concluidaEm={tarefa.concluidaEm} />}
           <ChipPrioridade prioridade={tarefa.prioridade} />
+          <ContadorComentarios total={tarefa._count.comentarios} />
         </div>
         {tarefa.responsaveis.length > 0 && <Avatares pessoas={tarefa.responsaveis.map((r) => r.usuario)} />}
       </div>
