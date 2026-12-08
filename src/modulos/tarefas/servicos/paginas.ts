@@ -72,7 +72,7 @@ export async function excluirPagina(ator: UsuarioAtual, paginaId: string) {
 /** Grava título e texto só se ninguém salvou depois da versão que o editor carregou. */
 export async function salvarPagina(ator: UsuarioAtual, dados: { paginaId: string; versao: number; titulo: string; conteudo: unknown }) {
   exigirEdicao(ator);
-  await exigirPagina(ator, dados.paginaId);
+  const atual = await exigirPagina(ator, dados.paginaId);
   const erro = validarConteudoPagina(dados.conteudo);
   if (erro) throw new ErroNegocio(erro);
   const r = await prisma.paginaTarefas.updateMany({
@@ -80,7 +80,7 @@ export async function salvarPagina(ator: UsuarioAtual, dados: { paginaId: string
     data: { titulo: dados.titulo, conteudo: dados.conteudo as Prisma.InputJsonValue, versao: { increment: 1 } },
   });
   if (r.count === 0) throw new ErroNegocio(ERRO_CONFLITO_PAGINA);
-  return { versao: dados.versao + 1 };
+  return { versao: dados.versao + 1, tituloMudou: atual.titulo !== dados.titulo };
 }
 
 /** Lista mostrada no painel (vale para todos); precisa ser do mesmo espaço. Não mexe na versão do texto. */

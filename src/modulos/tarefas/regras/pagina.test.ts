@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descendentes, montarArvore, validarConteudoPagina } from "./pagina";
+import { descendentes, linkPermitido, montarArvore, validarConteudoPagina } from "./pagina";
 
 const docValido = {
   type: "doc",
@@ -45,6 +45,40 @@ describe("validarConteudoPagina", () => {
   it("recusa página acima de 1 MB com mensagem própria", () => {
     const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x".repeat(1_100_000) }] }] };
     expect(validarConteudoPagina(doc)).toBe("Página grande demais, divida em subpáginas.");
+  });
+
+  it("mede o tamanho em bytes (acentos contam mais)", () => {
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ç".repeat(500_000) }] }] };
+    expect(validarConteudoPagina(doc)).toBe("Página grande demais, divida em subpáginas.");
+  });
+
+  it("recusa aninhamento profundo demais", () => {
+    let no: Record<string, unknown> = { type: "paragraph" };
+    for (let i = 0; i < 70; i++) no = { type: "bulletList", content: [{ type: "listItem", content: [no] }] };
+    expect(validarConteudoPagina({ type: "doc", content: [no] })).toBe("A página tem níveis demais. Diminua o recuo das listas.");
+  });
+});
+
+describe("linkPermitido", () => {
+  it("aceita só http, https e mailto absolutos", () => {
+    expect(linkPermitido("https://a.com")).toBe(true);
+    expect(linkPermitido("mailto:x@y.com")).toBe(true);
+    expect(linkPermitido("tel:123")).toBe(false);
+    expect(linkPermitido("/relativo")).toBe(false);
+    expect(linkPermitido("javascript:alert(1)")).toBe(false);
+  });
+});
+
+describe("montarArvore com ciclo", () => {
+  it("põe na raiz as páginas presas num ciclo", () => {
+    const arvore = montarArvore([
+      { id: "a", paiId: "b" },
+      { id: "b", paiId: "a" },
+      { id: "c", paiId: null },
+      { id: "d", paiId: "a" },
+    ]);
+    expect(arvore.map((n) => n.id).sort()).toEqual(["a", "b", "c"]);
+    expect(arvore.find((n) => n.id === "a")!.filhas.map((n) => n.id)).toEqual(["d"]);
   });
 });
 

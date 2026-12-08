@@ -109,7 +109,8 @@ function ItemPagina({
     const extra = no.filhas.length ? " As subpáginas dela também serão excluídas." : "";
     if (!window.confirm(`Excluir a página ${no.titulo}?${extra}`)) return;
     iniciar(async () => {
-      if (avisar(await excluirPaginaAcao(no.id)) && caminho.startsWith("/tarefas/paginas/")) router.push("/tarefas/minhas");
+      const removidas = [no.id, ...descendentes(paginas, no.id)].map((id) => `/tarefas/paginas/${id}`);
+      if (avisar(await excluirPaginaAcao(no.id)) && removidas.includes(caminho)) router.push("/tarefas/minhas");
     });
   };
 

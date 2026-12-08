@@ -14,6 +14,8 @@ const cabecalhosSeguranca = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Páginas de Tarefas salvam até 900 KB de texto por server action (padrão do Next: 1 MB).
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   async headers() {
     return [{ source: "/:path*", headers: cabecalhosSeguranca }];
   },

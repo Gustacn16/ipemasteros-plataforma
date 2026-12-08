@@ -43,13 +43,13 @@ export async function excluirPaginaAcao(paginaId: string): Promise<EstadoAcao> {
   }
 }
 
-/** Chamada pelo autosave: não revalida a página aberta, só o menu (o título pode ter mudado). */
+/** Chamada pelo autosave: só revalida (menu e caminho) quando o título mudou, para não recarregar a tela a cada pausa. */
 export async function salvarPaginaAcao(dados: unknown): Promise<EstadoAcao<{ versao: number }>> {
   try {
     const ator = await exigirPermissao("tarefas:usar");
     const r = await salvarPagina(ator, esquemaSalvarPagina.parse(dados));
-    revalidarTudo();
-    return { ok: true, dados: r };
+    if (r.tituloMudou) revalidarTudo();
+    return { ok: true, dados: { versao: r.versao } };
   } catch (erro) {
     return tratarErroAcao(erro);
   }

@@ -9,19 +9,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/componentes/ui/alert";
 import { cn } from "@/lib/utils";
 import { salvarPaginaAcao } from "../../acoes/paginas";
-import { ERRO_CONFLITO_PAGINA } from "../../regras/pagina";
+import { ERRO_CONFLITO_PAGINA, linkPermitido } from "../../regras/pagina";
 import { BarraEditor } from "./barra-editor";
 import { MenuBarra, criarMenuBarra, type EstadoMenu } from "./menu-barra";
 
 const ESPERA_SALVAR = 1500;
 const ESPERA_NOVA_TENTATIVA = 5000;
 
-type Situacao = "salvo" | "pendente" | "salvando" | "erro" | "conflito";
+type Situacao = "salvo" | "pendente" | "salvando" | "erro" | "recusado" | "conflito";
 const ROTULO_SITUACAO: Record<Situacao, string> = {
   salvo: "Salvo",
   pendente: "Alterações não salvas",
   salvando: "Salvando…",
   erro: "Não salvo, tentando de novo",
+  recusado: "Não salvo",
   conflito: "Não salvo",
 };
 
@@ -56,7 +57,7 @@ export function EditorPagina({ pagina, podeEditar }: Props) {
     editable: podeEditar,
     content: (pagina.conteudo as JSONContent | null) ?? "",
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true, protocols: ["http", "https", "mailto"], defaultProtocol: "https" } }),
+      StarterKit.configure({ link: { openOnClick: false, autolink: true, defaultProtocol: "https", isAllowedUri: (url) => linkPermitido(url) } }),
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
@@ -68,7 +69,9 @@ export function EditorPagina({ pagina, podeEditar }: Props) {
   });
 
   const salvar = useCallback(async () => {
-    if (!editor || travado.current) return;
+    if (travado.current) return;
+    // Editor ainda carregando (ex.: título digitado logo ao abrir): tenta daqui a pouco.
+    if (!editor) return agendar(ESPERA_SALVAR);
     if (salvando.current) {
       sujo.current = true;
       return;
@@ -93,8 +96,12 @@ export function EditorPagina({ pagina, podeEditar }: Props) {
       setAviso(ERRO_CONFLITO_PAGINA);
       return;
     }
-    // Recusa definitiva (ex.: página grande demais) aparece; falha de rede tenta de novo.
-    if (r.mensagem) setAviso(r.mensagem);
+    // Recusa do servidor (ex.: página grande demais) aparece e espera a próxima edição; falha de rede tenta de novo.
+    if (r.mensagem) {
+      setAviso(r.mensagem);
+      setSituacao("recusado");
+      return;
+    }
     setSituacao("erro");
     agendar(ESPERA_NOVA_TENTATIVA);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,13 +116,16 @@ export function EditorPagina({ pagina, podeEditar }: Props) {
     if (!podeEditar || travado.current) return;
     setSituacao((s) => (s === "salvando" ? s : "pendente"));
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void salvarRef.current(), ms);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void salvarRef.current();
+    }, ms);
   }
 
   // Ao sair com algo por salvar: avisa o navegador e tenta gravar na saída da rota.
   useEffect(() => {
     const antesDeSair = (e: BeforeUnloadEvent) => {
-      if (timer.current || salvando.current) e.preventDefault();
+      if (timer.current || salvando.current || sujo.current) e.preventDefault();
     };
     window.addEventListener("beforeunload", antesDeSair);
     return () => {
@@ -154,7 +164,7 @@ export function EditorPagina({ pagina, podeEditar }: Props) {
             role="status"
             className={cn(
               "text-muted-foreground mt-3 shrink-0 text-xs",
-              (situacao === "erro" || situacao === "conflito") && "text-destructive",
+              (situacao === "erro" || situacao === "recusado" || situacao === "conflito") && "text-destructive",
             )}
           >
             {ROTULO_SITUACAO[situacao]}
