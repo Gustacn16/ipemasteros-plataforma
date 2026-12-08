@@ -65,6 +65,15 @@ function validarNo(no: unknown, nivel = 0): string | null {
   return null;
 }
 
+/**
+ * Cópia do documento só com objetos comuns, para mandar à server action. O ProseMirror cria os
+ * attrs (título, checklist, tabela) sem protótipo; o React envia esses objetos como "referência
+ * temporária" e o servidor não consegue lê-los (o Prisma quebra ao gravar).
+ */
+export function conteudoParaEnvio(doc: unknown): unknown {
+  return JSON.parse(JSON.stringify(doc ?? null));
+}
+
 /** null se o documento do TipTap pode ser gravado; senão, a mensagem para a tela. */
 export function validarConteudoPagina(doc: unknown): string | null {
   if (new TextEncoder().encode(JSON.stringify(doc ?? null)).length > TAMANHO_MAXIMO_PAGINA) return ERRO_PAGINA_GRANDE;

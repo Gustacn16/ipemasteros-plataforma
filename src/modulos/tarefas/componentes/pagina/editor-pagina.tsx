@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/componentes/ui/alert";
 import { cn } from "@/lib/utils";
 import { salvarPaginaAcao } from "../../acoes/paginas";
-import { ERRO_CONFLITO_PAGINA, linkPermitido } from "../../regras/pagina";
+import { ERRO_CONFLITO_PAGINA, conteudoParaEnvio, linkPermitido } from "../../regras/pagina";
 import { BarraEditor } from "./barra-editor";
 import { MenuBarra, criarMenuBarra, type EstadoMenu } from "./menu-barra";
 
@@ -79,7 +79,7 @@ export function EditorPagina({ pagina, podeEditar }: Props) {
     salvando.current = true;
     sujo.current = false;
     setSituacao("salvando");
-    const r = await salvarPaginaAcao({ paginaId: pagina.id, versao: versao.current, titulo: tituloRef.current, conteudo: editor.getJSON() }).catch(
+    const r = await salvarPaginaAcao({ paginaId: pagina.id, versao: versao.current, titulo: tituloRef.current, conteudo: conteudoParaEnvio(editor.getJSON()) }).catch(
       () => ({ ok: false as const, mensagem: undefined, dados: undefined }),
     );
     salvando.current = false;
@@ -102,8 +102,9 @@ export function EditorPagina({ pagina, podeEditar }: Props) {
       setSituacao("recusado");
       return;
     }
-    setSituacao("erro");
+    // agendar() marca "pendente"; o "erro" vem depois para continuar visível até a nova tentativa.
     agendar(ESPERA_NOVA_TENTATIVA);
+    setSituacao("erro");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, pagina.id]);
 

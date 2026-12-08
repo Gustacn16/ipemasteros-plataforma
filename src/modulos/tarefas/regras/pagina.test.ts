@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descendentes, linkPermitido, montarArvore, validarConteudoPagina } from "./pagina";
+import { conteudoParaEnvio, descendentes, linkPermitido, montarArvore, validarConteudoPagina } from "./pagina";
 
 const docValido = {
   type: "doc",
@@ -103,5 +103,17 @@ describe("árvore de páginas", () => {
 
   it("página cujo pai sumiu vai para a raiz", () => {
     expect(montarArvore([{ id: "X", paiId: "excluida" }]).map((p) => p.id)).toEqual(["X"]);
+  });
+});
+
+describe("conteudoParaEnvio", () => {
+  // O ProseMirror cria os attrs (título, checklist, tabela) sem protótipo; o React manda
+  // esses objetos ao servidor como "referência temporária" e o Prisma quebra ao gravar.
+  it("devolve só objetos comuns, mesmo com attrs sem protótipo", () => {
+    const attrs = Object.assign(Object.create(null), { checked: false });
+    const doc = { type: "doc", content: [{ type: "taskList", content: [{ type: "taskItem", attrs, content: [] }] }] };
+    const enviado = conteudoParaEnvio(doc) as { content: { content: { attrs: object }[] }[] };
+    expect(Object.getPrototypeOf(enviado.content[0].content[0].attrs)).toBe(Object.prototype);
+    expect(enviado).toEqual({ type: "doc", content: [{ type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [] }] }] });
   });
 });
