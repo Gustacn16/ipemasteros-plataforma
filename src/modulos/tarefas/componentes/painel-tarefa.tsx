@@ -282,7 +282,6 @@ export function PainelTarefa({ dados, urlFechar, modeloUrlTarefa }: { dados: Dad
             mencionaveis={dados.mencionaveis}
             usuarioId={dados.usuarioId}
             podeApagarQualquer={dados.podeApagarQualquerComentario}
-            mencoesLidasAgora={dados.mencoesLidasAgora}
           />
 
           <Separator />

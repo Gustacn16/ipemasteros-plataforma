@@ -5,6 +5,13 @@ const banco = vi.hoisted(() => {
   type Linha = Record<string, unknown> & { id: string };
   const estado = { comentarios: [] as Linha[], mencoes: [] as { comentarioId: string; usuarioId: string; lidaEm: Date | null }[], seq: 0 };
   const prisma = {
+    usuario: {
+      findMany: async () => [
+        { id: "u1", nome: "Gu" },
+        { id: "u2", nome: "Ana" },
+        { id: "u3", nome: "Bruno" },
+      ],
+    },
     comentarioTarefa: {
       create: async ({ data }: { data: { tarefaId: string; autorId: string; texto: string; mencoes: { create: { usuarioId: string }[] } } }) => {
         const c = { id: `c${++estado.seq}`, tarefaId: data.tarefaId, autorId: data.autorId, texto: data.texto, excluidoEm: null };
@@ -39,11 +46,6 @@ vi.mock("@/lib/prisma", () => ({ prisma: banco.prisma }));
 vi.mock("./acesso", async (original) => ({
   ...(await original<typeof import("./acesso")>()),
   exigirTarefa: async (_ator: unknown, id: string) => ({ id, lista: { id: "L1", espacoId: "E1" } }),
-  usuariosAtribuiveis: async () => [
-    { id: "u1", nome: "Gu" },
-    { id: "u2", nome: "Ana" },
-    { id: "u3", nome: "Bruno" },
-  ],
 }));
 
 const { comentar, editarComentario, excluirComentario } = await import("./comentarios");
@@ -53,6 +55,7 @@ const usuario = (id: string, papel: UsuarioAtual["papel"]): UsuarioAtual =>
 const gu = usuario("u1", "colaborador");
 const ana = usuario("u2", "colaborador");
 const admin = usuario("u9", "admin");
+const professor = usuario("u7", "professor");
 
 beforeEach(() => {
   banco.estado.comentarios = [];
@@ -61,6 +64,10 @@ beforeEach(() => {
 });
 
 describe("comentários", () => {
+  it("professor não comenta (não abre o painel)", async () => {
+    await expect(comentar(professor, { tarefaId: "t1", texto: "oi", mencionados: [] })).rejects.toThrow();
+  });
+
   it("grava só as menções válidas (no texto, marcáveis, sem o autor)", async () => {
     await comentar(gu, { tarefaId: "t1", texto: "@Ana confere 00:42, @Gu", mencionados: ["u2", "u3", "u1", "fora"] });
     expect(banco.estado.mencoes.map((m) => m.usuarioId)).toEqual(["u2"]);

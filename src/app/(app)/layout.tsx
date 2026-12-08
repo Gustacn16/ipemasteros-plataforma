@@ -10,8 +10,10 @@ import { MenuNavegacao, type ItemMenu } from "./menu-navegacao";
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
   const usuario = await exigirUsuario();
   // Falhar a contagem não pode derrubar o menu.
-  const sinaisNovos = temPermissao(usuario.papel, "espiao:ver") ? await contarSinaisNovos(usuario.id).catch(() => 0) : 0;
-  const mencoesNaoLidas = await contarMencoesNaoLidas(usuario).catch(() => 0);
+  const [sinaisNovos, mencoesNaoLidas] = await Promise.all([
+    temPermissao(usuario.papel, "espiao:ver") ? contarSinaisNovos(usuario.id).catch(() => 0) : 0,
+    contarMencoesNaoLidas(usuario).catch(() => 0),
+  ]);
   // Quem não vê o planejamento, mas é responsável por algum indicador, entra só para lançar.
   const verPlanejamento = temPermissao(usuario.papel, "planejamento:ver");
   const lancaPlanejamento =

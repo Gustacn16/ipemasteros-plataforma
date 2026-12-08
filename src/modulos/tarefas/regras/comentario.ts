@@ -7,7 +7,7 @@ export type ParteComentario = { tipo: "texto" | "link" | "tempo" | "mencao"; val
 const LINK = String.raw`https?:\/\/[^\s<>"]+`;
 // m:ss, mm:ss ou h:mm:ss (minutos e segundos até 59).
 const TEMPO = String.raw`(?<![\d:])(?:\d{1,2}:)?[0-5]?\d:[0-5]\d(?![\d:])`;
-const PONTUACAO_FINAL = /[.,;:!?)\]]+$/;
+const PONTUACAO_FINAL = ".,;:!?)]";
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -31,9 +31,11 @@ export function partesComentario(texto: string, nomesMencionados: string[]): Par
     const inicio = m.index!;
     empurrar("texto", texto.slice(pos, inicio));
     if (m[1]) {
-      const sobra = m[1].match(PONTUACAO_FINAL)?.[0] ?? "";
-      empurrar("link", m[1].slice(0, m[1].length - sobra.length));
-      empurrar("texto", sobra);
+      // Laço em vez de regex: regex com "+$" fica quadrática em links longos cheios de pontos.
+      let fim = m[1].length;
+      while (fim > 0 && PONTUACAO_FINAL.includes(m[1][fim - 1])) fim--;
+      empurrar("link", m[1].slice(0, fim));
+      empurrar("texto", m[1].slice(fim));
     } else if (m[2]) empurrar("tempo", m[2]);
     else empurrar("mencao", m[3]);
     pos = inicio + m[0].length;

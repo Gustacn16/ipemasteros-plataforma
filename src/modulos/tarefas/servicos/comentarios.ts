@@ -1,11 +1,12 @@
 import "server-only";
+import { cache } from "react";
 import type { Prisma } from "@/generated/prisma/client";
 import { ErroNegocio } from "@/lib/erros";
 import { ErroPermissao, temPermissao } from "@/lib/permissoes";
 import { prisma } from "@/lib/prisma";
 import type { UsuarioAtual } from "@/lib/sessao";
 import { mencoesValidas } from "../regras/comentario";
-import { MENSAGEM_NAO_ENCONTRADO, exigirPermissaoTarefas, exigirTarefa, filtroTarefasVisiveis, usuariosAtribuiveis } from "./acesso";
+import { MENSAGEM_NAO_ENCONTRADO, exigirPermissaoTarefas, exigirTarefa, filtroTarefasVisiveis, navegaEmEspacos } from "./acesso";
 
 // Comentários da tarefa (spec 2026-12-08-tarefas-comentarios): quem vê a tarefa comenta;
 // o autor edita e apaga os seus; admin/gestor também apaga qualquer um.
@@ -21,16 +22,35 @@ export const selecaoComentario = {
   mencoes: { select: { usuario: { select: { id: true, nome: true } } } },
 } satisfies Prisma.ComentarioTarefaSelect;
 
-async function mencionaveis(tarefaId: string, espacoId: string, texto: string, mencionados: string[], autorId: string) {
+/** Quem pode ser marcado: membros do espaço, admin e gestor; professor fica de fora (não abre o painel). */
+function pessoasMencionaveis(espacoId: string) {
+  return prisma.usuario.findMany({
+    where: {
+      ativo: true,
+      papel: { not: "professor" },
+      OR: [{ papel: { in: ["admin", "gestor"] } }, { membroDeEspacos: { some: { espacoId } } }],
+    },
+    orderBy: { nome: "asc" },
+    select: { id: true, nome: true },
+  });
+}
+
+function exigirComentarista(ator: UsuarioAtual) {
+  exigirPermissaoTarefas(ator, "tarefas:usar");
+  // Professor só muda status nas tarefas dele; não abre o painel nem comenta.
+  if (!navegaEmEspacos(ator)) throw new ErroPermissao("tarefas:editar");
+}
+
+async function mencionaveis(espacoId: string, texto: string, mencionados: string[], autorId: string) {
   if (!mencionados.length) return [];
-  const pessoas = await usuariosAtribuiveis(espacoId);
+  const pessoas = await pessoasMencionaveis(espacoId);
   return mencoesValidas(texto, mencionados, pessoas, autorId);
 }
 
 export async function comentar(ator: UsuarioAtual, dados: { tarefaId: string; texto: string; mencionados: string[] }) {
-  exigirPermissaoTarefas(ator, "tarefas:usar");
+  exigirComentarista(ator);
   const tarefa = await exigirTarefa(ator, dados.tarefaId);
-  const ids = await mencionaveis(tarefa.id, tarefa.lista.espacoId, dados.texto, dados.mencionados, ator.id);
+  const ids = await mencionaveis(tarefa.lista.espacoId, dados.texto, dados.mencionados, ator.id);
   return prisma.comentarioTarefa.create({
     data: {
       tarefaId: tarefa.id,
@@ -53,10 +73,10 @@ async function exigirComentario(ator: UsuarioAtual, comentarioId: string) {
 }
 
 export async function editarComentario(ator: UsuarioAtual, dados: { comentarioId: string; texto: string; mencionados: string[] }) {
-  exigirPermissaoTarefas(ator, "tarefas:usar");
+  exigirComentarista(ator);
   const { comentario, tarefa } = await exigirComentario(ator, dados.comentarioId);
   if (comentario.autorId !== ator.id) throw new ErroNegocio("Só quem escreveu pode editar o comentário.");
-  const ids = await mencionaveis(tarefa.id, tarefa.lista.espacoId, dados.texto, dados.mencionados, ator.id);
+  const ids = await mencionaveis(tarefa.lista.espacoId, dados.texto, dados.mencionados, ator.id);
   const antes = new Set(comentario.mencoes.map((m) => m.usuarioId));
   await prisma.$transaction([
     prisma.comentarioTarefa.update({ where: { id: comentario.id }, data: { texto: dados.texto, editadoEm: new Date() } }),
@@ -66,7 +86,7 @@ export async function editarComentario(ator: UsuarioAtual, dados: { comentarioId
 }
 
 export async function excluirComentario(ator: UsuarioAtual, comentarioId: string) {
-  exigirPermissaoTarefas(ator, "tarefas:usar");
+  exigirComentarista(ator);
   const { comentario } = await exigirComentario(ator, comentarioId);
   if (comentario.autorId !== ator.id && !temPermissao(ator.papel, "tarefas:ver_todos_espacos")) {
     throw new ErroPermissao("tarefas:ver_todos_espacos");
@@ -74,22 +94,29 @@ export async function excluirComentario(ator: UsuarioAtual, comentarioId: string
   await prisma.comentarioTarefa.update({ where: { id: comentario.id }, data: { excluidoEm: new Date() } });
 }
 
-/** Comentários da tarefa (mais antigos primeiro) e quem pode ser marcado; marca como lidas as menções de quem abriu. */
+/** Comentários da tarefa (mais antigos primeiro) e quem pode ser marcado. Só lê. */
 export async function dadosComentarios(ator: UsuarioAtual, tarefaId: string, espacoId: string) {
-  const [recentes, pessoas, lidas] = await Promise.all([
+  const [recentes, pessoas] = await Promise.all([
     prisma.comentarioTarefa.findMany({
       where: { tarefaId, excluidoEm: null },
       orderBy: { criadoEm: "desc" },
       take: LIMITE_COMENTARIOS_CARREGADOS,
       select: selecaoComentario,
     }),
-    usuariosAtribuiveis(espacoId),
-    prisma.mencaoComentario.updateMany({
-      where: { usuarioId: ator.id, lidaEm: null, comentario: { tarefaId } },
-      data: { lidaEm: new Date() },
-    }),
+    pessoasMencionaveis(espacoId),
   ]);
-  return { comentarios: recentes.reverse(), mencionaveis: pessoas.filter((p) => p.id !== ator.id), mencoesLidasAgora: lidas.count };
+  return { comentarios: recentes.reverse(), mencionaveis: pessoas.filter((p) => p.id !== ator.id) };
+}
+
+/** Chamada pelo painel aberto (não na renderização, para prefetch não marcar nada). Devolve quantas marcou. */
+export async function marcarMencoesTarefaLidas(ator: UsuarioAtual, tarefaId: string) {
+  exigirPermissaoTarefas(ator, "tarefas:usar");
+  await exigirTarefa(ator, tarefaId);
+  const r = await prisma.mencaoComentario.updateMany({
+    where: { usuarioId: ator.id, lidaEm: null, comentario: { tarefaId } },
+    data: { lidaEm: new Date() },
+  });
+  return r.count;
 }
 
 const filtroMencoesVisiveis = (ator: UsuarioAtual): Prisma.MencaoComentarioWhereInput => ({
@@ -97,11 +124,11 @@ const filtroMencoesVisiveis = (ator: UsuarioAtual): Prisma.MencaoComentarioWhere
   comentario: { excluidoEm: null, tarefa: filtroTarefasVisiveis(ator) },
 });
 
-/** Número do menu: menções ainda não lidas em tarefas que a pessoa vê. */
-export function contarMencoesNaoLidas(ator: UsuarioAtual) {
-  if (!temPermissao(ator.papel, "tarefas:usar")) return Promise.resolve(0);
+/** Número do menu: menções ainda não lidas em tarefas que a pessoa vê. Uma consulta por requisição (os dois layouts usam). */
+export const contarMencoesNaoLidas = cache(async (ator: UsuarioAtual) => {
+  if (!temPermissao(ator.papel, "tarefas:usar")) return 0;
   return prisma.mencaoComentario.count({ where: { ...filtroMencoesVisiveis(ator), lidaEm: null } });
-}
+});
 
 export async function listarMencoes(ator: UsuarioAtual) {
   exigirPermissaoTarefas(ator, "tarefas:usar");

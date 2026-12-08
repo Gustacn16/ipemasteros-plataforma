@@ -22,6 +22,13 @@ describe("partesComentario", () => {
     expect(partesComentario("@Bia oi", ["Ana"])).toEqual([{ tipo: "texto", valor: "@Bia oi" }]);
   });
 
+  it("link longo cheio de pontos não trava (5000 caracteres)", () => {
+    const texto = `http://a${".".repeat(4990)}x`;
+    const inicio = performance.now();
+    partesComentario(texto, []);
+    expect(performance.now() - inicio).toBeLessThan(50);
+  });
+
   it("não transforma javascript: em link", () => {
     expect(partesComentario("javascript:alert(1)", []).every((p) => p.tipo !== "link")).toBe(true);
   });
