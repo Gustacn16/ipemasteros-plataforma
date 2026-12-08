@@ -14,6 +14,16 @@ export function extrairTextoVisivel(html: string): string {
 }
 
 /** Troca datas, horas e números de contagem regressiva por marcadores, para não virarem "mudança". */
+/** Links `<a href>` com o texto de cada um (até 500). */
+export function extrairLinks(html: string): { url: string; texto: string }[] {
+  const raiz = parse(html);
+  return raiz
+    .querySelectorAll("a[href]")
+    .slice(0, 500)
+    .map((a) => ({ url: (a.getAttribute("href") ?? "").trim(), texto: a.textContent.replace(/\s+/g, " ").trim() }))
+    .filter((l) => l.url.length > 0);
+}
+
 export function normalizarParaComparar(texto: string): string {
   return texto
     .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, "‹data›")

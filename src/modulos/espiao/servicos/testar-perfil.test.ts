@@ -13,9 +13,9 @@ const gestor = { id: "u2", papel: "gestor" } as never;
 const perfil: PerfilBD = {
   usuario: "x", nome: null, biografia: null, site: null, seguidores: 10, totalPosts: 3,
   midias: [
-    { idExterno: "1", tipo: "reels", legenda: null, permalink: "p", publicadoEm: new Date(), curtidas: 1, comentarios: 0, visualizacoes: 9, mediaUrl: "u" },
-    { idExterno: "2", tipo: "reels", legenda: null, permalink: "p", publicadoEm: new Date(), curtidas: null, comentarios: 0, visualizacoes: null, mediaUrl: null },
-    { idExterno: "3", tipo: "post", legenda: null, permalink: "p", publicadoEm: new Date(), curtidas: 4, comentarios: 0, visualizacoes: null, mediaUrl: "img" },
+    { idExterno: "1", tipo: "reels", legenda: null, permalink: "p", publicadoEm: new Date(), curtidas: 1, comentarios: 0, visualizacoes: 9, mediaUrl: "u", capaUrl: null },
+    { idExterno: "2", tipo: "reels", legenda: null, permalink: "p", publicadoEm: new Date(), curtidas: null, comentarios: 0, visualizacoes: null, mediaUrl: null, capaUrl: null },
+    { idExterno: "3", tipo: "post", legenda: null, permalink: "p", publicadoEm: new Date(), curtidas: 4, comentarios: 0, visualizacoes: null, mediaUrl: "img", capaUrl: null },
   ],
 };
 

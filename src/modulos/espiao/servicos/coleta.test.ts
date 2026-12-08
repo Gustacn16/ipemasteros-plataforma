@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ErroNegocio } from "@/lib/erros";
 import { ErroMeta } from "@/lib/meta-graph";
 import type { MidiaBD, PerfilBD } from "../fontes/instagram";
 import { criarRepositorioMemoria } from "./__testes__/repositorio-memoria";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
-const { iniciarColeta, executarColeta } = await import("./coleta");
+const { iniciarColeta, executarColeta, fotoDiaria } = await import("./coleta");
 type Deps = Parameters<typeof executarColeta>[2];
 
 const DIA = 86_400_000;
@@ -13,13 +14,13 @@ let agora = new Date("2026-11-18T07:00:00Z");
 const diasAtras = (d: number) => new Date(agora.getTime() - d * DIA);
 
 function midia(id: string, dias: number, visualizacoes: number, tipo: MidiaBD["tipo"] = "reels"): MidiaBD {
-  return { idExterno: id, tipo, legenda: `leg ${id}`, permalink: `https://ig/${id}`, publicadoEm: diasAtras(dias), curtidas: 10, comentarios: 1, visualizacoes, mediaUrl: `https://a.cdninstagram.com/${id}.mp4` };
+  return { idExterno: id, tipo, legenda: `leg ${id}`, permalink: `https://ig/${id}`, publicadoEm: diasAtras(dias), curtidas: 10, comentarios: 1, visualizacoes, mediaUrl: `https://a.cdninstagram.com/${id}.mp4`, capaUrl: `https://a.cdninstagram.com/${id}.jpg` };
 }
 const base = () => [midia("b1", 20, 1000), midia("b2", 21, 1000), midia("b3", 22, 1000), midia("b4", 23, 1000), midia("b5", 24, 1000)];
 const perfil = (midias: MidiaBD[], seguidores = 1000): PerfilBD => ({ usuario: "x", nome: "X", biografia: "bio", site: null, seguidores, totalPosts: 50, midias });
 
-function criarDeps(o: { perfis?: Record<string, () => PerfilBD>; pode?: () => boolean } = {}) {
-  const chamadas = { perfil: [] as string[], transcrever: 0, resumir: 0, analise: 0, gastos: 0 };
+function criarDeps(o: { perfis?: Record<string, () => PerfilBD>; pode?: () => boolean; links?: Record<string, { url: string; texto: string }[]>; imagemFalha?: boolean } = {}) {
+  const chamadas = { perfil: [] as string[], transcrever: 0, resumir: 0, analise: 0, gastos: 0, imagens: [] as string[], paginasLidas: [] as string[], sites: [] as string[] };
   const deps: Deps = {
     agora: () => agora,
     igUserId: async () => "178",
@@ -31,7 +32,21 @@ function criarDeps(o: { perfis?: Record<string, () => PerfilBD>; pode?: () => bo
         return f();
       },
     }),
-    lerPagina: async () => ({ urlFinal: "u", texto: "t".repeat(400), legivel: true, precos: [] }),
+    lerPagina: async (url) => {
+      chamadas.paginasLidas.push(url);
+      return { urlFinal: url, texto: "t".repeat(400), legivel: true, precos: [] };
+    },
+    lerLinks: async (url) => {
+      chamadas.sites.push(url);
+      const links = o.links?.[url];
+      if (!links) throw new ErroNegocio("O site bloqueou a leitura");
+      return { urlFinal: url, links };
+    },
+    baixarImagem: async (url) => {
+      chamadas.imagens.push(url);
+      if (o.imagemFalha) throw new ErroNegocio("Não foi possível baixar a imagem");
+      return { dados: new Uint8Array([1]), tipo: "image/jpeg" };
+    },
     groq: () => ({
       transcrever: async () => {
         chamadas.transcrever++;
@@ -195,9 +210,9 @@ describe("páginas entre coletas", () => {
 });
 
 describe("iniciarColeta", () => {
-  it("coleta rodando há 1 h: em andamento, nada roda", async () => {
+  it("coleta rodando há 10 min: em andamento, nada roda", async () => {
     const mem = criarRepositorioMemoria({ concorrentes: tres });
-    await mem.repo.criarColeta("manual", new Date(agora.getTime() - 3_600_000));
+    await mem.repo.criarColeta("manual", new Date(agora.getTime() - 10 * 60_000));
     const { deps, chamadas } = criarDeps();
     expect(await iniciarColeta({ origem: "agendada", usuarioId: null, repo: mem.repo, deps })).toMatchObject({ iniciou: false, motivo: "em_andamento" });
     expect(chamadas.perfil).toEqual([]);
@@ -215,5 +230,126 @@ describe("iniciarColeta", () => {
     const vazio = criarRepositorioMemoria({ concorrentes: [] });
     const { deps } = criarDeps();
     expect(await iniciarColeta({ origem: "manual", usuarioId: "u1", repo: vazio.repo, deps })).toMatchObject({ iniciou: false, motivo: "sem_concorrentes" });
+  });
+});
+
+describe("retomada", () => {
+  it("coleta parada há 40 min (processo encerrado no meio) é retomada", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: [tres[0]] });
+    await mem.repo.criarColeta("manual", new Date(agora.getTime() - 40 * 60_000));
+    const { deps } = criarDeps({ perfis: { um: () => perfil(base()) } });
+    const r = await iniciarColeta({ origem: "agendada", usuarioId: null, repo: mem.repo, deps });
+    expect(r.iniciou).toBe(true);
+    expect(await r.execucao).toBe("concluida");
+  });
+});
+
+describe("capas", () => {
+  it("guarda a capa de cada post uma vez só", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: [tres[0]] });
+    const { deps, chamadas } = criarDeps({ perfis: { um: () => perfil([midia("a", 1, 100), { ...midia("b", 2, 100), capaUrl: null }]) } });
+    const c1 = await mem.repo.criarColeta("manual", agora);
+    await executarColeta(c1.id, mem.repo, deps);
+    expect(chamadas.imagens).toEqual(["https://a.cdninstagram.com/a.jpg"]);
+    expect([...mem.capas.keys()]).toEqual(["a"]);
+    const c2 = await mem.repo.criarColeta("manual", agora);
+    await executarColeta(c2.id, mem.repo, deps);
+    expect(chamadas.imagens).toHaveLength(1);
+  });
+
+  it("capa que não baixa não estraga a coleta", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: [tres[0]] });
+    const { deps } = criarDeps({ perfis: { um: () => perfil(base()) }, imagemFalha: true });
+    const c = await mem.repo.criarColeta("manual", agora);
+    expect(await executarColeta(c.id, mem.repo, deps)).toBe("concluida");
+    expect(mem.capas.size).toBe(0);
+  });
+});
+
+describe("site do concorrente", () => {
+  const comSite = [{ id: "c1", nome: "Um", instagram: null, site: "um.com.br" }];
+  const linksHome = [
+    { url: "/pos-graduacao/derma", texto: "Pós em Dermato" },
+    { url: "/blog", texto: "Blog" },
+  ];
+
+  it("lê a página inicial e as páginas de pós do site já na primeira coleta, sem sinal", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: comSite });
+    const { deps, chamadas } = criarDeps({ links: { "https://um.com.br/": linksHome } });
+    const c = await mem.repo.criarColeta("manual", agora);
+    expect(await executarColeta(c.id, mem.repo, deps)).toBe("concluida");
+    expect(mem.paginas.map((p) => [p.rotulo, p.url, p.automatica])).toEqual([
+      ["Página inicial", "https://um.com.br/", true],
+      ["Pós em Dermato", "https://um.com.br/pos-graduacao/derma", true],
+    ]);
+    expect(chamadas.paginasLidas.sort()).toEqual(["https://um.com.br/", "https://um.com.br/pos-graduacao/derma"]);
+    expect(mem.sinais).toEqual([]);
+  });
+
+  it("página de pós que aparece depois no site vira sinal, uma vez", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: comSite });
+    const links = { "https://um.com.br/": linksHome };
+    const c1 = await mem.repo.criarColeta("manual", agora);
+    await executarColeta(c1.id, mem.repo, criarDeps({ links }).deps);
+    links["https://um.com.br/"] = [...linksHome, { url: "/pos-graduacao/cardio", texto: "Pós em Cardiologia" }];
+    agora = new Date(agora.getTime() + 7 * DIA);
+    const c2 = await mem.repo.criarColeta("agendada", agora);
+    await executarColeta(c2.id, mem.repo, criarDeps({ links }).deps);
+    const c3 = await mem.repo.criarColeta("manual", agora);
+    await executarColeta(c3.id, mem.repo, criarDeps({ links }).deps);
+    expect(mem.sinais.map((s) => [s.tipo, s.titulo])).toEqual([["pagina_nova", "Página nova no site: Pós em Cardiologia"]]);
+  });
+
+  it("página que o admin excluiu não volta", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: comSite });
+    const links = { "https://um.com.br/": linksHome };
+    const c1 = await mem.repo.criarColeta("manual", agora);
+    await executarColeta(c1.id, mem.repo, criarDeps({ links }).deps);
+    mem.paginas.find((p) => p.rotulo === "Pós em Dermato")!.excluida = true;
+    const c2 = await mem.repo.criarColeta("manual", agora);
+    await executarColeta(c2.id, mem.repo, criarDeps({ links }).deps);
+    expect(mem.paginas.filter((p) => !p.excluida).map((p) => p.rotulo)).toEqual(["Página inicial"]);
+  });
+
+  it("site que bloqueia vira erro visível e o resto segue", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: comSite });
+    const c = await mem.repo.criarColeta("manual", agora);
+    expect(await executarColeta(c.id, mem.repo, criarDeps().deps)).toBe("parcial");
+    expect((await mem.repo.obterColeta(c.id)).erros).toEqual([{ concorrenteId: "c1", passo: "descoberta", tipo: "pagina_bloqueada" }]);
+  });
+});
+
+describe("fotoDiaria", () => {
+  it("grava uma foto por dia fora de coleta e atualiza as métricas dos posts", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: [tres[0], { id: "s", nome: "Sem IG", instagram: null }] });
+    let seguidores = 1000;
+    const { deps, chamadas } = criarDeps({ perfis: { um: () => perfil([midia("a", 1, 100)], seguidores) } });
+    expect(await fotoDiaria({ repo: mem.repo, deps })).toEqual({ lidos: 1, falhas: 0 });
+    seguidores = 1010;
+    expect(await fotoDiaria({ repo: mem.repo, deps })).toEqual({ lidos: 0, falhas: 0 });
+    agora = new Date(agora.getTime() + DIA);
+    await fotoDiaria({ repo: mem.repo, deps: criarDeps({ perfis: { um: () => perfil([midia("a", 2, 500)], 1010) } }).deps });
+    expect(mem.fotos.map((f) => [f.coletaId, f.seguidores])).toEqual([[null, 1000], [null, 1010]]);
+    expect(mem.midias[0].visualizacoes).toBe(500);
+    expect(chamadas.perfil).toEqual(["um"]);
+  });
+
+  it("perfil com erro conta como falha e não para os outros", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: tres });
+    const { deps } = criarDeps({ perfis: { um: () => perfil(base()), tres: () => perfil(base()) } });
+    expect(await fotoDiaria({ repo: mem.repo, deps })).toEqual({ lidos: 2, falhas: 1 });
+  });
+
+  it("foto diária não vira linha de base falsa nem rouba a mudança de bio da coleta", async () => {
+    const mem = criarRepositorioMemoria({ concorrentes: [tres[0]] });
+    const c1 = await mem.repo.criarColeta("manual", agora);
+    await executarColeta(c1.id, mem.repo, criarDeps({ perfis: { um: () => perfil(base()) } }).deps);
+    agora = new Date(agora.getTime() + 6 * DIA);
+    const nova = () => ({ ...perfil(base()), biografia: "bio nova com link" });
+    await fotoDiaria({ repo: mem.repo, deps: criarDeps({ perfis: { um: nova } }).deps });
+    agora = new Date(agora.getTime() + DIA);
+    const c2 = await mem.repo.criarColeta("agendada", agora);
+    await executarColeta(c2.id, mem.repo, criarDeps({ perfis: { um: nova } }).deps);
+    expect(mem.sinais.map((s) => s.tipo)).toContain("bio_link_mudou");
   });
 });

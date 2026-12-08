@@ -4,11 +4,14 @@ import type { ColetaR, FotoR, MidiaR, PaginaR, RepositorioEspiao, SinalGravado }
 let seq = 0;
 const id = (p: string) => `${p}${++seq}`;
 
-export function criarRepositorioMemoria(inicial: { concorrentes: { id: string; nome: string; instagram: string | null }[]; paginas?: (PaginaR & { concorrenteId: string })[] }) {
+type PaginaMem = PaginaR & { concorrenteId: string; automatica?: boolean; excluida?: boolean };
+
+export function criarRepositorioMemoria(inicial: { concorrentes: { id: string; nome: string; instagram: string | null; site?: string | null }[]; paginas?: PaginaMem[] }) {
   const coletas: ColetaR[] = [];
   const fotos: (FotoR & { concorrenteId: string })[] = [];
   const midias: (MidiaR & { concorrenteId: string })[] = [];
-  const paginas = [...(inicial.paginas ?? [])];
+  const paginas: PaginaMem[] = [...(inicial.paginas ?? [])];
+  const capas = new Map<string, { dados: Uint8Array; tipo: string }>();
   const versoes: { paginaId: string; texto: string; precos: string[]; hash: string }[] = [];
   const sinais: SinalGravado[] = [];
   const relatorios = new Map<string, string>();
@@ -41,7 +44,7 @@ export function criarRepositorioMemoria(inicial: { concorrentes: { id: string; n
       coletas.find((x) => x.id === cid)!.status = status;
     },
     async concorrentesAtivos() {
-      return inicial.concorrentes;
+      return inicial.concorrentes.map((c) => ({ site: null, ...c }));
     },
     async fotos(concorrenteId) {
       return fotos.filter((f) => f.concorrenteId === concorrenteId).sort((a, b) => b.capturadaEm.getTime() - a.capturadaEm.getTime());
@@ -65,7 +68,19 @@ export function criarRepositorioMemoria(inicial: { concorrentes: { id: string; n
       Object.assign(midias.find((m) => m.id === mid)!, d);
     },
     async paginas(concorrenteId) {
-      return paginas.filter((p) => p.concorrenteId === concorrenteId).map((p) => ({ ...p }));
+      return paginas.filter((p) => p.concorrenteId === concorrenteId && !p.excluida).map(({ concorrenteId: _c, automatica: _a, excluida: _e, ...p }) => p);
+    },
+    async todasAsPaginas(concorrenteId) {
+      return paginas.filter((p) => p.concorrenteId === concorrenteId).map((p) => ({ url: p.url, automatica: Boolean(p.automatica), excluida: Boolean(p.excluida) }));
+    },
+    async criarPaginaAutomatica(concorrenteId, d) {
+      paginas.push({ id: id("pag"), concorrenteId, url: d.url, rotulo: d.rotulo, legivel: false, ultimoHash: null, ultimaCapturaEm: null, automatica: true });
+    },
+    async capasExistentes(idsExternos) {
+      return new Set(idsExternos.filter((i) => capas.has(i)));
+    },
+    async salvarCapa(idExterno, img) {
+      capas.set(idExterno, img);
     },
     async ultimaVersao(paginaId) {
       const v = versoes.filter((x) => x.paginaId === paginaId).at(-1);
@@ -93,5 +108,5 @@ export function criarRepositorioMemoria(inicial: { concorrentes: { id: string; n
       relatorios.set(coletaId, analise);
     },
   };
-  return { repo, coletas, fotos, midias, paginas, versoes, sinais, relatorios };
+  return { repo, coletas, fotos, midias, paginas, versoes, sinais, relatorios, capas };
 }

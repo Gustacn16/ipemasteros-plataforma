@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   gerarRascunhosDaSemana: vi.fn(),
   conferirEventosMudados: vi.fn(),
   dispararAvisosDaHora: vi.fn(),
+  fotoDiaria: vi.fn(),
+  iniciarColeta: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -21,8 +23,8 @@ vi.mock("@/modulos/whatsapp/servicos/avisos-envio", () => ({
   dispararAvisosDaHora: mocks.dispararAvisosDaHora,
 }));
 vi.mock("@/modulos/nexu/servicos/limpeza", () => ({ limparConversasAntigas: vi.fn() }));
-vi.mock("@/modulos/espiao/servicos/coleta", () => ({ iniciarColeta: vi.fn() }));
-vi.mock("@/modulos/espiao/servicos/limpeza", () => ({ limparEspiaoAntigo: vi.fn() }));
+vi.mock("@/modulos/espiao/servicos/coleta", () => ({ iniciarColeta: mocks.iniciarColeta, fotoDiaria: mocks.fotoDiaria }));
+vi.mock("@/modulos/espiao/servicos/limpeza", () => ({ limparEspiaoAntigo: vi.fn(async () => ({})) }));
 
 import { GET } from "./route";
 
@@ -38,6 +40,8 @@ beforeEach(() => {
   mocks.gerarRascunhosDaSemana.mockReset();
   mocks.conferirEventosMudados.mockReset();
   mocks.dispararAvisosDaHora.mockReset();
+  mocks.fotoDiaria.mockReset();
+  mocks.iniciarColeta.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -103,5 +107,27 @@ describe("cron envios-whatsapp", () => {
     expect(mocks.dispararAvisosDaHora).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalledWith(expect.any(String), "Error");
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("1203");
+  });
+});
+
+describe("cron espiao", () => {
+  it("faz a leitura diária e espera a coleta terminar dentro da chamada", async () => {
+    const ordem: string[] = [];
+    mocks.fotoDiaria.mockImplementation(async () => (ordem.push("diaria"), { lidos: 5, falhas: 0 }));
+    mocks.iniciarColeta.mockImplementation(async () => {
+      ordem.push("inicio");
+      return { coletaId: "c1", iniciou: true, execucao: new Promise((r) => setTimeout(() => (ordem.push("fim"), r("concluida")), 5)) };
+    });
+    const r = await chamar("espiao");
+    expect(await r.json()).toEqual({ ok: true, diaria: { lidos: 5, falhas: 0 }, iniciou: true, motivo: null, status: "concluida" });
+    expect(ordem).toEqual(["diaria", "inicio", "fim"]);
+  });
+
+  it("leitura diária com erro não impede a coleta", async () => {
+    mocks.fotoDiaria.mockRejectedValue(new Error("token abc"));
+    mocks.iniciarColeta.mockResolvedValue({ coletaId: null, iniciou: false, motivo: "recente" });
+    const r = await chamar("espiao");
+    expect(await r.json()).toEqual({ ok: true, diaria: null, iniciou: false, motivo: "recente", status: null });
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("abc");
   });
 });

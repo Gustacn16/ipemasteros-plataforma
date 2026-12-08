@@ -8,9 +8,10 @@ const m = vi.hoisted(() => ({
   relatorioEspiao: { findFirst: vi.fn() },
   concorrente: { findMany: vi.fn() },
   usuario: { findUnique: vi.fn(), update: vi.fn() },
+  capaMidiaConcorrente: { findUnique: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: m }));
-const { contarSinaisNovos, visaoSemana } = await import("./visao");
+const { contarSinaisNovos, obterCapa, visaoSemana } = await import("./visao");
 
 const gestor = { id: "g1", papel: "gestor" } as never;
 const colaborador = { id: "c1", papel: "colaborador" } as never;
@@ -65,5 +66,19 @@ describe("contarSinaisNovos", () => {
     m.sinalEspiao.count.mockResolvedValue(2);
     await contarSinaisNovos("g1", AGORA);
     expect(m.sinalEspiao.count.mock.calls[0][0].where.criadoEm.gt.toISOString()).toBe("2026-11-16T03:00:00.000Z");
+  });
+});
+
+describe("obterCapa", () => {
+  it("exige espiao:ver", async () => {
+    await expect(obterCapa(colaborador, "m1")).rejects.toBeInstanceOf(ErroPermissao);
+    expect(m.capaMidiaConcorrente.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("devolve bytes e tipo, ou null", async () => {
+    m.capaMidiaConcorrente.findUnique.mockResolvedValueOnce({ dados: Buffer.from([1]), tipo: "image/jpeg" }).mockResolvedValueOnce(null);
+    expect(await obterCapa(gestor, "m1")).toEqual({ dados: Buffer.from([1]), tipo: "image/jpeg" });
+    expect(m.capaMidiaConcorrente.findUnique.mock.calls[0][0].where).toEqual({ midiaId: "m1" });
+    expect(await obterCapa(gestor, "m2")).toBeNull();
   });
 });

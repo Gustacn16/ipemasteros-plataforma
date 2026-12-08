@@ -40,7 +40,8 @@ export function criarClienteGroq(chave: string, fetchFn: typeof fetch = fetch) {
 
 export type ClienteGroq = ReturnType<typeof criarClienteGroq>;
 
-function daMeta(url: URL): boolean {
+/** Só HTTPS da CDN da Meta (Instagram e Facebook). */
+export function daMeta(url: URL): boolean {
   const host = url.hostname.toLowerCase();
   return url.protocol === "https:" && (host.endsWith(".cdninstagram.com") || host.endsWith(".fbcdn.net"));
 }

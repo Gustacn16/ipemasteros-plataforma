@@ -10,6 +10,7 @@ export const TEXTO_ERRO = {
   pagina_lenta: "A página demorou demais para responder.",
   pagina_grande: "A página é grande demais (mais de 2 MB).",
   pagina_inacessivel: "Não foi possível abrir a página.",
+  pagina_bloqueada: "O site bloqueou a leitura automática (proteção contra robôs).",
   inesperado: "Erro inesperado. A próxima coleta tenta de novo.",
 } as const;
 export type CategoriaErro = keyof typeof TEXTO_ERRO;
@@ -19,6 +20,7 @@ const POR_MENSAGEM: Record<string, CategoriaErro> = {
   "A página demorou demais": "pagina_lenta",
   "Página grande demais": "pagina_grande",
   "Não foi possível abrir a página": "pagina_inacessivel",
+  "O site bloqueou a leitura": "pagina_bloqueada",
 };
 
 export function categorizarErro(erro: unknown): CategoriaErro {
@@ -34,7 +36,7 @@ export function categorizarErro(erro: unknown): CategoriaErro {
 /** Texto da categoria; tipos antigos ou desconhecidos caem em "inesperado". */
 export const textoDoErro = (tipo: string) => TEXTO_ERRO[tipo as CategoriaErro] ?? TEXTO_ERRO.inesperado;
 
-const ROTULO_PASSO: Record<string, string> = { instagram: "Instagram", paginas: "Páginas", transcricoes: "Transcrição", resumos: "Resumos", sinais: "Sinais" };
+const ROTULO_PASSO: Record<string, string> = { instagram: "Instagram", paginas: "Páginas", descoberta: "Site", transcricoes: "Transcrição", resumos: "Resumos", sinais: "Sinais" };
 
 /** Mensagens (sem repetir) dos erros de um concorrente gravados numa coleta. */
 export function errosDoConcorrente(erros: unknown, concorrenteId: string): string[] {

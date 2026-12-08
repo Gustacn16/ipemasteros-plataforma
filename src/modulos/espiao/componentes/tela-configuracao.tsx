@@ -66,7 +66,7 @@ export type ConcorrenteTela = {
   ativo: boolean;
   /** Erros deste concorrente na última coleta. */
   erros?: string[];
-  paginas: { id: string; url: string; rotulo: string; ativa: boolean; legivel: boolean; ultimaCapturaEm: string | null }[];
+  paginas: { id: string; url: string; rotulo: string; ativa: boolean; legivel: boolean; automatica: boolean; ultimaCapturaEm: string | null }[];
 };
 
 export function FormularioConcorrente({ concorrente }: { concorrente?: ConcorrenteTela }) {
@@ -76,7 +76,7 @@ export function FormularioConcorrente({ concorrente }: { concorrente?: Concorren
       {concorrente && <input type="hidden" name="id" value={concorrente.id} />}
       <Campo rotulo="Nome" name="nome" id={`nome-${concorrente?.id ?? "novo"}`} defaultValue={concorrente?.nome} erros={estado.erros?.nome} required />
       <Campo rotulo="@ do Instagram" name="instagram" id={`ig-${concorrente?.id ?? "novo"}`} defaultValue={concorrente?.instagram ?? ""} erros={estado.erros?.instagram} placeholder="@perfil" />
-      <Campo rotulo="Site (domínio)" name="site" id={`site-${concorrente?.id ?? "novo"}`} defaultValue={concorrente?.site ?? ""} erros={estado.erros?.site} placeholder="concorrente.com.br" />
+      <Campo rotulo="Site (domínio)" name="site" id={`site-${concorrente?.id ?? "novo"}`} defaultValue={concorrente?.site ?? ""} erros={estado.erros?.site} placeholder="concorrente.com.br" ajuda="O espião lê a página inicial e cadastra sozinho as páginas de pós que achar nela." />
       <Campo rotulo="Observações" name="observacoes" id={`obs-${concorrente?.id ?? "novo"}`} defaultValue={concorrente?.observacoes ?? ""} erros={estado.erros?.observacoes} />
       <Caixa name="ativo" rotulo="Acompanhar" marcada={concorrente?.ativo ?? true} />
       <div className="flex items-center gap-2 sm:col-span-2">
@@ -131,7 +131,8 @@ export function CartaoConcorrente({ concorrente }: { concorrente: ConcorrenteTel
         {concorrente.paginas.map((p) => (
           <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="min-w-0 truncate">
-              <strong>{p.rotulo}</strong> ·{" "}
+              <strong>{p.rotulo}</strong>
+              {p.automatica && <span className="text-muted-foreground"> (achada no site; remova se não interessar)</span>} ·{" "}
               <a href={p.url} target="_blank" rel="noreferrer noopener" className="underline">
                 {p.url}
               </a>{" "}

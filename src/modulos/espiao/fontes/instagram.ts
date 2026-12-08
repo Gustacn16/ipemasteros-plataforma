@@ -16,7 +16,10 @@ export type MidiaBD = {
   curtidas: number | null;
   comentarios: number | null;
   visualizacoes: number | null;
+  /** Vídeo (só de VIDEO/Reels), para transcrever. */
   mediaUrl: string | null;
+  /** Capa: thumbnail do vídeo ou a imagem do post. O link da CDN expira; a coleta baixa e guarda. */
+  capaUrl: string | null;
 };
 
 export type PerfilBD = {
@@ -40,6 +43,7 @@ type MidiaMetaBD = {
   comments_count?: number;
   view_count?: number;
   media_url?: string;
+  thumbnail_url?: string;
 };
 
 type RespostaBD = {
@@ -54,7 +58,7 @@ type RespostaBD = {
   };
 };
 
-const CAMPOS_MIDIA = "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,view_count,media_url";
+const CAMPOS_MIDIA = "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,view_count,media_url,thumbnail_url";
 
 /** "@Fulano.X " → "fulano.x". Só letras, números, ponto e sublinhado (regra do Instagram). */
 export function normalizarUsuarioInstagram(usuario: string): string {
@@ -103,7 +107,8 @@ export function criarClienteBusinessDiscovery(token: string, fetchFn: typeof fet
           curtidas: numeroOuNulo(m.like_count),
           comentarios: numeroOuNulo(m.comments_count),
           visualizacoes: numeroOuNulo(m.view_count),
-          mediaUrl: m.media_url ?? null,
+          mediaUrl: m.media_type === "VIDEO" ? (m.media_url ?? null) : null,
+          capaUrl: m.media_type === "VIDEO" ? (m.thumbnail_url ?? null) : (m.media_url ?? null),
         })),
       };
     },

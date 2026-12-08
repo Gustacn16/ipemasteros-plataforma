@@ -1,6 +1,7 @@
 import "server-only";
 import { baixarVideo, criarClienteGroq } from "../fontes/groq";
-import { lerPagina } from "../fontes/pagina";
+import { baixarImagem } from "../fontes/imagem";
+import { lerLinks, lerPagina } from "../fontes/pagina";
 import type { DepsColeta } from "./coleta";
 import { podeGastar, registrarGastoExterno } from "./gastos";
 import { escreverAnalise, resumirReels, tituloDaMudanca } from "./ia";
@@ -17,6 +18,8 @@ export function depsPadrao(): DepsColeta {
     igUserId: igUserIdDaIpemaster,
     businessDiscovery: clienteBusinessDiscoveryPadrao,
     lerPagina: (url) => lerPagina(url),
+    lerLinks: (url) => lerLinks(url),
+    baixarImagem: (url) => baixarImagem(url),
     groq: () => (process.env.GROQ_API_KEY ? criarClienteGroq(process.env.GROQ_API_KEY) : null),
     baixarVideo: (url) => baixarVideo(url),
     podeGastar: (tipo) => podeGastar(new Date(), tipo),

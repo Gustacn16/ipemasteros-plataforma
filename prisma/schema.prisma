@@ -1693,6 +1693,8 @@ model PaginaConcorrente {
   legivel         Boolean   @default(false)
   ultimoHash      String?   @map("ultimo_hash") @db.VarChar(64)
   ultimaCapturaEm DateTime? @map("ultima_captura_em")
+  /// Achada sozinha a partir do site do concorrente (página inicial ou link de pós).
+  automatica      Boolean   @default(false)
   criadoEm        DateTime  @default(now()) @map("criado_em")
   atualizadoEm    DateTime  @updatedAt @map("atualizado_em")
   excluidoEm      DateTime? @map("excluido_em")
@@ -1754,9 +1756,22 @@ model MidiaConcorrente {
   atualizadoEm        DateTime             @updatedAt @map("atualizado_em")
 
   concorrente Concorrente @relation(fields: [concorrenteId], references: [id], onDelete: Cascade)
+  capa        CapaMidiaConcorrente?
 
   @@index([concorrenteId, publicadoEm])
   @@map("midias_concorrentes")
+}
+
+/// Capa do post do concorrente, baixada da CDN da Meta (o link de lá expira). Fora de `midias_concorrentes` para não pesar as consultas.
+model CapaMidiaConcorrente {
+  midiaId  String   @id @map("midia_id")
+  dados    Bytes    @db.MediumBlob
+  tipo     String   @db.VarChar(20)
+  criadoEm DateTime @default(now()) @map("criado_em")
+
+  midia MidiaConcorrente @relation(fields: [midiaId], references: [id], onDelete: Cascade)
+
+  @@map("capas_midias_concorrentes")
 }
 
 model ColetaEspiao {

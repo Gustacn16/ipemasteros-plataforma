@@ -9,6 +9,8 @@ describe("categorizarErro", () => {
     expect(categorizarErro(new ErroMeta("x", 190))).toBe("chave_meta");
     expect(categorizarErro(new ErroMeta("x", 10))).toBe("chave_meta");
     expect(categorizarErro(new ErroMeta("x", 4))).toBe("meta");
+    expect(categorizarErro(new ErroNegocio("O site bloqueou a leitura"))).toBe("pagina_bloqueada");
+    expect(TEXTO_ERRO.pagina_bloqueada).toContain("bloqueou");
     expect(categorizarErro(new ErroNegocio("Endereço não permitido"))).toBe("endereco_bloqueado");
     expect(categorizarErro(new ErroNegocio("A página demorou demais"))).toBe("pagina_lenta");
     expect(categorizarErro(new ErroNegocio("Página grande demais"))).toBe("pagina_grande");

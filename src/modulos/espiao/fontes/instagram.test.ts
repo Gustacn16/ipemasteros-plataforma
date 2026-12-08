@@ -29,6 +29,19 @@ describe("criarClienteBusinessDiscovery", () => {
     expect(perfil.midias[3]).toMatchObject({ tipo: "post", curtidas: null });
   });
 
+  it("capa: thumbnail do vídeo; imagem do post; nada quando a Meta não manda", async () => {
+    const { fn } = fetchFalso(bd);
+    const perfil = await criarClienteBusinessDiscovery("T", fn).perfil("178", "concorrente.x", 12);
+    expect(perfil.midias.map((m) => m.capaUrl)).toEqual([
+      "https://scontent.cdninstagram.com/v/m1.jpg",
+      null,
+      "https://scontent.cdninstagram.com/v/m3.jpg",
+      "https://scontent.cdninstagram.com/v/m4.jpg",
+    ]);
+    // A imagem do post não vira vídeo para transcrever.
+    expect(perfil.midias[3].mediaUrl).toBeNull();
+  });
+
   it("normaliza o @ na URL pedida", async () => {
     const { fn, urls } = fetchFalso(bd);
     await criarClienteBusinessDiscovery("T", fn).perfil("178", "@Concorrente.X ", 12);
@@ -37,6 +50,7 @@ describe("criarClienteBusinessDiscovery", () => {
     expect(campos).toContain("business_discovery.username(concorrente.x)");
     expect(campos).toContain("media.limit(12)");
     expect(campos).toContain("view_count");
+    expect(campos).toContain("thumbnail_url");
   });
 
   it("recusa @ inválido", async () => {

@@ -36,7 +36,7 @@ export const repositorioPrisma: RepositorioEspiao = {
     await prisma.coletaEspiao.update({ where: { id }, data: { status, finalizadaEm: agora, progressoEm: agora } });
   },
   async concorrentesAtivos() {
-    return prisma.concorrente.findMany({ where: { ativo: true, excluidoEm: null }, orderBy: { nome: "asc" }, select: { id: true, nome: true, instagram: true } });
+    return prisma.concorrente.findMany({ where: { ativo: true, excluidoEm: null }, orderBy: { nome: "asc" }, select: { id: true, nome: true, instagram: true, site: true } });
   },
   async fotos(concorrenteId) {
     return prisma.fotoInstagram.findMany({
@@ -69,6 +69,24 @@ export const repositorioPrisma: RepositorioEspiao = {
       orderBy: { rotulo: "asc" },
       select: { id: true, url: true, rotulo: true, legivel: true, ultimoHash: true, ultimaCapturaEm: true },
     });
+  },
+  async todasAsPaginas(concorrenteId) {
+    const paginas = await prisma.paginaConcorrente.findMany({ where: { concorrenteId }, select: { url: true, automatica: true, excluidoEm: true } });
+    return paginas.map((p) => ({ url: p.url, automatica: p.automatica, excluida: p.excluidoEm !== null }));
+  },
+  async criarPaginaAutomatica(concorrenteId, d) {
+    await prisma.paginaConcorrente.create({ data: { concorrenteId, url: d.url.slice(0, 500), rotulo: d.rotulo.slice(0, 60), automatica: true } });
+  },
+  async capasExistentes(idsExternos) {
+    if (idsExternos.length === 0) return new Set();
+    const achadas = await prisma.capaMidiaConcorrente.findMany({ where: { midia: { idExterno: { in: idsExternos } } }, select: { midia: { select: { idExterno: true } } } });
+    return new Set(achadas.map((c) => c.midia.idExterno));
+  },
+  async salvarCapa(idExterno, img) {
+    const midia = await prisma.midiaConcorrente.findUnique({ where: { idExterno }, select: { id: true } });
+    if (!midia) return;
+    const dados = Buffer.from(img.dados);
+    await prisma.capaMidiaConcorrente.upsert({ where: { midiaId: midia.id }, update: { dados, tipo: img.tipo }, create: { midiaId: midia.id, dados, tipo: img.tipo } });
   },
   async ultimaVersao(paginaId) {
     const v = await prisma.versaoPagina.findFirst({ where: { paginaId }, orderBy: { capturadaEm: "desc" }, select: { texto: true, precos: true } });

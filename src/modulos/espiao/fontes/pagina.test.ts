@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ErroNegocio } from "@/lib/erros";
-import { baixarPagina, ipPrivado, lerPagina } from "./pagina";
+import { baixarPagina, ipPrivado, lerLinks, lerPagina } from "./pagina";
 
 const publico = async () => ["93.184.216.34"];
 const html = (corpo: string, status = 200, headers: Record<string, string> = {}) =>
@@ -89,5 +89,39 @@ describe("lerPagina", () => {
     const r = await lerPagina("https://a.com/", { fetchFn: fn, resolver: publico });
     expect(r.legivel).toBe(true);
     expect(r.precos).toEqual(["12x R$ 899,00", "R$ 9.990,00"]);
+  });
+});
+
+describe("lerLinks", () => {
+  it("devolve os links da página com o texto de cada um, a partir do endereço final", async () => {
+    const corpo = `<body><nav><a href="/pos/derma">Pós em <b>Derma</b></a><a href="https://a.com/cursos">Cursos</a><a>sem href</a></nav></body>`;
+    const { fn } = fetchFalso({ "https://a.com/": () => html("", 301, { location: "https://www.a.com/" }), "https://www.a.com/": () => html(corpo) });
+    const r = await lerLinks("https://a.com/", { fetchFn: fn, resolver: publico });
+    expect(r.urlFinal).toBe("https://www.a.com/");
+    expect(r.links).toEqual([
+      { url: "/pos/derma", texto: "Pós em Derma" },
+      { url: "https://a.com/cursos", texto: "Cursos" },
+    ]);
+  });
+});
+
+describe("cabeçalhos e bloqueio", () => {
+  it("se apresenta como navegador comum e em português", async () => {
+    let cabecalhos: Headers | undefined;
+    const fn = (async (_: string | URL | Request, init?: RequestInit) => {
+      cabecalhos = new Headers(init?.headers);
+      return html("<body>ok</body>");
+    }) as typeof fetch;
+    await baixarPagina("https://a.com/", { fetchFn: fn, resolver: publico });
+    expect(cabecalhos?.get("user-agent")).toMatch(/Chrome\/\d+/);
+    expect(cabecalhos?.get("user-agent")).not.toMatch(/leitor|bot/i);
+    expect(cabecalhos?.get("accept-language")).toContain("pt-BR");
+  });
+
+  it("403 ou 429 viram 'o site bloqueou a leitura'", async () => {
+    for (const status of [401, 403, 429]) {
+      const { fn } = fetchFalso({ "https://a.com/": () => html("bloqueado", status) });
+      await expect(baixarPagina("https://a.com/", { fetchFn: fn, resolver: publico })).rejects.toThrow("O site bloqueou a leitura");
+    }
   });
 });

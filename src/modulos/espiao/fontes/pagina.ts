@@ -3,13 +3,15 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { ErroNegocio } from "@/lib/erros";
-import { extrairPrecos, extrairTextoVisivel } from "../regras/texto";
+import { extrairLinks, extrairPrecos, extrairTextoVisivel } from "../regras/texto";
 
 const LIMITE_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECIONAMENTOS = 3;
 const TEMPO_LIMITE_MS = 15_000;
 const MINIMO_LEGIVEL = 300;
-const USER_AGENT = "Mozilla/5.0 (compatible; leitor-paginas/1.0)";
+// Navegador comum: muitos sites (Cloudflare e afins) recusam quem se apresenta como robô.
+const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const BLOQUEIO = new Set([401, 403, 429]);
 
 type Deps = { fetchFn?: typeof fetch; resolver?: (host: string) => Promise<string[]> };
 
@@ -119,7 +121,7 @@ export async function baixarPagina(url: string, deps: Deps = {}): Promise<{ urlF
       resposta = await fetchFn(atual.toString(), {
         redirect: "manual",
         signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
-        headers: { "User-Agent": USER_AGENT, Accept: "text/html" },
+        headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xhtml+xml", "Accept-Language": "pt-BR,pt;q=0.9" },
         cache: "no-store",
       });
     } catch (erro) {
@@ -132,6 +134,10 @@ export async function baixarPagina(url: string, deps: Deps = {}): Promise<{ urlF
       atual = new URL(destino, atual);
       continue;
     }
+    if (BLOQUEIO.has(resposta.status)) {
+      await resposta.body?.cancel();
+      throw new ErroNegocio("O site bloqueou a leitura");
+    }
     if (!resposta.ok) throw new ErroNegocio("Não foi possível abrir a página");
     return { urlFinal: atual.toString(), html: await lerCorpo(resposta) };
   }
@@ -143,4 +149,10 @@ export async function lerPagina(url: string, deps: Deps = {}): Promise<{ urlFina
   const { urlFinal, html } = await baixarPagina(url, deps);
   const texto = extrairTextoVisivel(html);
   return { urlFinal, texto, legivel: texto.length >= MINIMO_LEGIVEL, precos: extrairPrecos(texto) };
+}
+
+/** Links da página (endereço como está no HTML e texto visível), para a descoberta de páginas de pós. */
+export async function lerLinks(url: string, deps: Deps = {}): Promise<{ urlFinal: string; links: { url: string; texto: string }[] }> {
+  const { urlFinal, html } = await baixarPagina(url, deps);
+  return { urlFinal, links: extrairLinks(html) };
 }

@@ -43,9 +43,15 @@ export default async function PaginaConcorrente({ params }: { params: Promise<{ 
 
       <Card>
         <CardHeader>
-          <CardTitle>Seguidores por coleta</CardTitle>
+          <CardTitle>Seguidores</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="grid gap-2">
+          {c.fotos[0] && (
+            <p className="text-sm">
+              <strong>{numero(c.fotos[0].seguidores)}</strong> seguidores · {numero(c.fotos[0].totalPosts)} posts{" "}
+              <span className="text-muted-foreground">(lido em {dataHora(c.fotos[0].capturadaEm)}; o Instagram é lido todo dia)</span>
+            </p>
+          )}
           {fotos.length === 0 ? (
             <p className="text-muted-foreground text-sm">Ainda sem coleta do Instagram.</p>
           ) : (
@@ -76,6 +82,12 @@ export default async function PaginaConcorrente({ params }: { params: Promise<{ 
           {c.midias.map((m) => (
             <details key={m.id} className="rounded-md border p-3 text-sm">
               <summary className="flex cursor-pointer flex-wrap items-center gap-2">
+                {m.temCapa ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- imagem servida pela nossa rota, com permissão
+                  <img src={`/api/espiao/capas/${m.id}`} alt="Capa do post" loading="lazy" className="size-16 shrink-0 rounded object-cover" />
+                ) : (
+                  <span aria-hidden className="bg-muted size-16 shrink-0 rounded" />
+                )}
                 <strong>{ROTULO_MIDIA[m.tipo] ?? m.tipo}</strong>
                 <span>{dataCurta(m.publicadoEm)}</span>
                 <span className="text-muted-foreground">
@@ -105,7 +117,8 @@ export default async function PaginaConcorrente({ params }: { params: Promise<{ 
           {c.paginas.map((p) => (
             <div key={p.id} className="grid gap-2 text-sm">
               <p>
-                <strong>{p.rotulo}</strong> ·{" "}
+                <strong>{p.rotulo}</strong>
+                {p.automatica && <span className="text-muted-foreground"> (achada no site)</span>} ·{" "}
                 <a href={p.url} target="_blank" rel="noreferrer noopener" className="underline">
                   {p.url}
                 </a>{" "}

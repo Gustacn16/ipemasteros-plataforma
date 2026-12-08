@@ -2,7 +2,9 @@ import "server-only";
 import { descreverErro } from "@/modulos/nexu/servicos/descrever-erro";
 import type { ClienteBusinessDiscovery, MidiaBD, TipoMidiaBD } from "../fontes/instagram";
 import type { ClienteGroq, baixarVideo as BaixarVideo } from "../fontes/groq";
-import type { lerPagina as LerPagina } from "../fontes/pagina";
+import type { baixarImagem as BaixarImagem } from "../fontes/imagem";
+import type { lerLinks as LerLinks, lerPagina as LerPagina } from "../fontes/pagina";
+import { escolherPaginasDePos, normalizarUrl, urlDoSite } from "../regras/descoberta";
 import { categorizarErro } from "../regras/erros";
 import { calcularIndicadores } from "../regras/indicadores";
 import { type SinalNovo, type TipoSinal, sinalDeBio, sinalDeRitmo, sinalDeSeguidores, sinaisDeConteudo, sinaisDePagina } from "../regras/sinais";
@@ -18,7 +20,7 @@ export type OrigemColeta = "agendada" | "manual";
 export type StatusColeta = "rodando" | "concluida" | "parcial" | "falhou" | "sem_saldo";
 export type SituacaoTranscricao = "pendente" | "feita" | "sem_video" | "longa_demais" | "falhou" | "nao_se_aplica";
 
-type PassosConcorrente = { instagram?: true; paginas?: true; transcricoes?: true; resumos?: true; sinais?: true };
+type PassosConcorrente = { instagram?: true; descoberta?: true; paginas?: true; transcricoes?: true; resumos?: true; sinais?: true };
 export type Passos = { concorrentes: Record<string, PassosConcorrente>; analise?: true };
 export type ErroColeta = { concorrenteId: string; passo: string; tipo: string };
 export type ColetaR = { id: string; origem: OrigemColeta; status: StatusColeta; iniciadaEm: Date; progressoEm: Date; passos: Passos; erros: ErroColeta[] };
@@ -49,14 +51,20 @@ export type RepositorioEspiao = {
   obterColeta(id: string): Promise<ColetaR>;
   salvarProgresso(id: string, d: { passos: Passos; erros: ErroColeta[] }, agora: Date): Promise<void>;
   finalizarColeta(id: string, status: StatusColeta, agora: Date): Promise<void>;
-  concorrentesAtivos(): Promise<{ id: string; nome: string; instagram: string | null }[]>;
+  concorrentesAtivos(): Promise<{ id: string; nome: string; instagram: string | null; site: string | null }[]>;
   /** Mais recente primeiro. */
   fotos(concorrenteId: string): Promise<FotoR[]>;
-  salvarFoto(concorrenteId: string, coletaId: string, d: Omit<FotoR, "coletaId" | "capturadaEm">, agora: Date): Promise<void>;
+  /** coletaId null = leitura diária, fora de coleta. */
+  salvarFoto(concorrenteId: string, coletaId: string | null, d: Omit<FotoR, "coletaId" | "capturadaEm">, agora: Date): Promise<void>;
   midias(concorrenteId: string): Promise<MidiaR[]>;
   salvarMidia(concorrenteId: string, m: MidiaBD, situacaoSeNova: SituacaoTranscricao, agora: Date): Promise<void>;
   atualizarMidia(id: string, d: Partial<Pick<MidiaR, "transcricao" | "resumo" | "situacaoTranscricao">>): Promise<void>;
   paginas(concorrenteId: string): Promise<PaginaR[]>;
+  /** Todas as páginas do concorrente, inclusive excluídas (para a descoberta não recriar o que o admin tirou). */
+  todasAsPaginas(concorrenteId: string): Promise<{ url: string; automatica: boolean; excluida: boolean }[]>;
+  criarPaginaAutomatica(concorrenteId: string, d: { url: string; rotulo: string }): Promise<void>;
+  capasExistentes(idsExternos: string[]): Promise<Set<string>>;
+  salvarCapa(idExterno: string, img: { dados: Uint8Array; tipo: string }): Promise<void>;
   ultimaVersao(paginaId: string): Promise<{ texto: string; precos: string[] } | null>;
   salvarCaptura(paginaId: string, d: { legivel: boolean; hash: string; texto: string; precos: string[]; novaVersao: boolean }, agora: Date): Promise<void>;
   chavesExistentes(chaves: string[]): Promise<Set<string>>;
@@ -70,6 +78,8 @@ export type DepsColeta = {
   igUserId: () => Promise<string>;
   businessDiscovery: () => Pick<ClienteBusinessDiscovery, "perfil">;
   lerPagina: typeof LerPagina;
+  lerLinks: typeof LerLinks;
+  baixarImagem: typeof BaixarImagem;
   groq: () => Pick<ClienteGroq, "transcrever"> | null;
   baixarVideo: typeof BaixarVideo;
   podeGastar: (tipo: "ia" | "externo") => Promise<{ ok: boolean }>;
@@ -82,7 +92,10 @@ export type DepsColeta = {
 
 const MIDIAS_POR_COLETA = 30;
 const DIA_MS = 86_400_000;
-const PARADA_MS = 2 * 3_600_000;
+// O processo pode ser encerrado no meio (Hostinger); passos gravam progresso, então 30 min parada = morta.
+const PARADA_MS = 30 * 60_000;
+const MAX_PAGINAS = 10;
+const MAX_NOVAS_DO_SITE = 6;
 const INTERVALO_AGENDADA_MS = 6 * DIA_MS;
 
 class SemSaldo extends Error {
@@ -155,7 +168,8 @@ export async function executarColeta(coletaId: string, repo: RepositorioEspiao, 
     for (const c of await repo.concorrentesAtivos()) {
       const feitos = estado.passos.concorrentes[c.id] ?? {};
       const fotosAntes = await repo.fotos(c.id);
-      const ehLinhaDeBase = fotosAntes.filter((f) => f.coletaId !== coletaId).length === 0;
+      // Linha de base = nenhuma coleta anterior (a leitura diária sozinha não basta para comparar posts).
+      const ehLinhaDeBase = fotosAntes.filter((f) => f.coletaId !== null && f.coletaId !== coletaId).length === 0;
 
       const passo = async (nome: keyof PassosConcorrente, fn: () => Promise<void>) => {
         if (feitos[nome]) return;
@@ -184,6 +198,11 @@ export async function executarColeta(coletaId: string, repo: RepositorioEspiao, 
           const situacao: SituacaoTranscricao = m.tipo !== "reels" ? "nao_se_aplica" : !deps.transcricaoLigada || !m.mediaUrl ? "sem_video" : "pendente";
           await repo.salvarMidia(c.id, m, situacao, deps.agora());
         }
+        await guardarCapas(perfil.midias, repo, deps);
+      });
+
+      await passo("descoberta", async () => {
+        await descobrirPaginas(coletaId, c, repo, deps);
       });
 
       await passo("paginas", async () => {
@@ -244,7 +263,8 @@ export async function executarColeta(coletaId: string, repo: RepositorioEspiao, 
         const fotos = await repo.fotos(c.id);
         const atual = fotos.find((f) => f.coletaId === coletaId);
         if (!atual) return;
-        const anterior = fotos.find((f) => f.coletaId !== coletaId) ?? null;
+        // A bio compara com a coleta anterior (não com a leitura diária, que não gera sinal).
+        const anterior = fotos.find((f) => f.coletaId !== null && f.coletaId !== coletaId) ?? null;
         const comIdade = fotos.find((f) => atual.capturadaEm.getTime() - f.capturadaEm.getTime() >= 5 * DIA_MS) ?? null;
         const midias = await repo.midias(c.id);
         const jaSinalizadas = await repo.chavesExistentes(midias.map((m) => `conteudo_destaque:${m.idExterno}`));
@@ -280,6 +300,99 @@ export async function executarColeta(coletaId: string, repo: RepositorioEspiao, 
     await repo.finalizarColeta(coletaId, "sem_saldo", deps.agora());
     return "sem_saldo";
   }
+}
+
+/** Baixa e guarda as capas que ainda não temos. Falha de capa só vai para o log: não estraga a coleta. */
+async function guardarCapas(midias: MidiaBD[], repo: RepositorioEspiao, deps: DepsColeta): Promise<void> {
+  const comCapa = midias.filter((m) => m.capaUrl);
+  if (comCapa.length === 0) return;
+  const jaTem = await repo.capasExistentes(comCapa.map((m) => m.idExterno));
+  let falhas = 0;
+  for (const m of comCapa) {
+    if (jaTem.has(m.idExterno)) continue;
+    try {
+      await repo.salvarCapa(m.idExterno, await deps.baixarImagem(m.capaUrl!));
+    } catch {
+      falhas++;
+    }
+  }
+  if (falhas) console.warn("[espiao] capas não baixadas:", falhas);
+}
+
+/**
+ * Lê a página inicial do site do concorrente e cadastra sozinho a própria página inicial e os links que
+ * parecem de pós (até 10 páginas no total). Página que o admin excluiu não volta. Depois da primeira
+ * descoberta, página nova no site vira sinal.
+ */
+async function descobrirPaginas(
+  coletaId: string,
+  c: { id: string; site: string | null },
+  repo: RepositorioEspiao,
+  deps: DepsColeta,
+): Promise<void> {
+  const inicio = c.site ? urlDoSite(c.site) : null;
+  if (!inicio) return;
+  const existentes = await repo.todasAsPaginas(c.id);
+  const conhecidas = new Set(existentes.map((p) => normalizarUrl(p.url)));
+  const jaDescobriu = existentes.some((p) => p.automatica);
+  let vagas = MAX_PAGINAS - existentes.filter((p) => !p.excluida).length;
+  const lido = await deps.lerLinks(inicio);
+  const novas: { url: string; rotulo: string; daHome: boolean }[] = [];
+  if (vagas > 0 && !conhecidas.has(normalizarUrl(inicio)) && !conhecidas.has(normalizarUrl(lido.urlFinal))) {
+    novas.push({ url: lido.urlFinal, rotulo: "Página inicial", daHome: true });
+    conhecidas.add(normalizarUrl(lido.urlFinal));
+    vagas--;
+  }
+  for (const p of escolherPaginasDePos(lido.links, lido.urlFinal, conhecidas, Math.min(vagas, MAX_NOVAS_DO_SITE))) novas.push({ ...p, daHome: false });
+  for (const p of novas) await repo.criarPaginaAutomatica(c.id, { url: p.url, rotulo: p.rotulo });
+  const sinais: SinalComChave[] = jaDescobriu
+    ? novas
+        .filter((p) => !p.daHome)
+        .map((p) => ({
+          tipo: "pagina_nova" as const,
+          titulo: `Página nova no site: ${p.rotulo}`,
+          detalhe: {},
+          origemUrl: p.url,
+          chave: `pagina_nova:site:${c.id}:${normalizarUrl(p.url)}`,
+        }))
+    : [];
+  if (sinais.length) await repo.criarSinais(coletaId, c.id, sinais, deps.agora());
+}
+
+// ---------------------------------------------------------------- leitura diária
+
+/**
+ * Leitura leve de todo dia (cron): seguidores, posts e métricas, sem IA nem transcrição.
+ * Uma por concorrente por dia (São Paulo); fica fora das coletas (coletaId null).
+ */
+export async function fotoDiaria(o: { repo?: RepositorioEspiao; deps?: DepsColeta } = {}): Promise<{ lidos: number; falhas: number }> {
+  const repo = o.repo ?? (await import("./repositorio")).repositorioPrisma;
+  const deps = o.deps ?? (await import("./deps-padrao")).depsPadrao();
+  const agora = deps.agora();
+  const dia = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  let igUserId: string | null = null;
+  let lidos = 0;
+  let falhas = 0;
+  for (const c of await repo.concorrentesAtivos()) {
+    if (!c.instagram) continue;
+    const ultima = (await repo.fotos(c.id))[0];
+    if (ultima && dia(ultima.capturadaEm) === dia(agora)) continue;
+    try {
+      igUserId ??= await deps.igUserId();
+      const perfil = await deps.businessDiscovery().perfil(igUserId, c.instagram, MIDIAS_POR_COLETA);
+      await repo.salvarFoto(c.id, null, { seguidores: perfil.seguidores, totalPosts: perfil.totalPosts, biografia: perfil.biografia, site: perfil.site }, agora);
+      for (const m of perfil.midias) {
+        const situacao: SituacaoTranscricao = m.tipo !== "reels" ? "nao_se_aplica" : !deps.transcricaoLigada || !m.mediaUrl ? "sem_video" : "pendente";
+        await repo.salvarMidia(c.id, m, situacao, agora);
+      }
+      await guardarCapas(perfil.midias, repo, deps);
+      lidos++;
+    } catch (erro) {
+      falhas++;
+      console.error("[espiao] leitura diária falhou", { concorrenteId: c.id, erro: descreverErro(erro) });
+    }
+  }
+  return { lidos, falhas };
 }
 
 async function capturarPagina(

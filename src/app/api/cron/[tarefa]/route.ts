@@ -10,7 +10,7 @@ import { coletarLotes, criarLoteDoDia } from "@/modulos/whatsapp/servicos/lote-i
 import { criarLoteAvaliacoes } from "@/modulos/whatsapp/servicos/lote-avaliacao";
 import { descreverErro } from "@/modulos/nexu/servicos/descrever-erro";
 import { limparConversasAntigas } from "@/modulos/nexu/servicos/limpeza";
-import { iniciarColeta } from "@/modulos/espiao/servicos/coleta";
+import { fotoDiaria, iniciarColeta } from "@/modulos/espiao/servicos/coleta";
 import { limparEspiaoAntigo } from "@/modulos/espiao/servicos/limpeza";
 
 // Jobs agendados (docs/02-arquitetura.md): o cron da Hostinger chama
@@ -58,9 +58,16 @@ const TAREFAS: Record<string, () => Promise<Record<string, unknown>>> = {
   },
   espiao: async () => {
     try {
-      // Só inicia: a coleta roda em segundo plano no processo Node (spec do espião, D10).
+      // Todo dia: seguidores, posts e métricas (barato, sem IA). Falhar aqui não impede a coleta.
+      const diaria = await fotoDiaria().catch((e) => {
+        console.error("[espiao] falha na leitura diária:", e instanceof Error ? e.name : "desconhecido");
+        return null;
+      });
+      // A coleta semanal roda até o fim DENTRO da chamada: em segundo plano a Hostinger pode encerrar
+      // o processo no meio. O cron precisa de um --max-time folgado (runbook do espião).
       const r = await iniciarColeta({ origem: "agendada", usuarioId: null });
-      return { ok: true, iniciou: r.iniciou, motivo: r.motivo ?? null };
+      const status = r.execucao ? await r.execucao : null;
+      return { ok: true, diaria, iniciou: r.iniciou, motivo: r.motivo ?? null, status };
     } finally {
       // Retenção de 18 meses; nunca lança.
       await limparEspiaoAntigo()

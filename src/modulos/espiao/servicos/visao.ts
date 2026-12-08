@@ -86,16 +86,17 @@ export async function visaoConcorrente(ator: UsuarioAtual, id: string) {
       nome: true,
       instagram: true,
       site: true,
-      fotos: { orderBy: { capturadaEm: "desc" }, take: 26, select: { seguidores: true, totalPosts: true, capturadaEm: true } },
+      // Leitura diária: ~2 meses de pontos.
+      fotos: { orderBy: { capturadaEm: "desc" }, take: 60, select: { seguidores: true, totalPosts: true, capturadaEm: true } },
       midias: {
         orderBy: { publicadoEm: "desc" },
         take: 30,
-        select: { id: true, tipo: true, legenda: true, permalink: true, publicadoEm: true, curtidas: true, comentarios: true, visualizacoes: true, transcricao: true, resumo: true, situacaoTranscricao: true },
+        select: { id: true, tipo: true, legenda: true, permalink: true, publicadoEm: true, curtidas: true, comentarios: true, visualizacoes: true, transcricao: true, resumo: true, situacaoTranscricao: true, capa: { select: { midiaId: true } } },
       },
       paginas: {
         where: { excluidoEm: null },
         orderBy: { rotulo: "asc" },
-        select: { id: true, url: true, rotulo: true, legivel: true, ultimaCapturaEm: true, versoes: { orderBy: { capturadaEm: "desc" }, take: 10, select: { id: true, precos: true, capturadaEm: true } } },
+        select: { id: true, url: true, rotulo: true, legivel: true, automatica: true, ultimaCapturaEm: true, versoes: { orderBy: { capturadaEm: "desc" }, take: 10, select: { id: true, precos: true, capturadaEm: true } } },
       },
       sinais: { orderBy: { criadoEm: "desc" }, take: 50, select: SELECAO_SINAL },
     },
@@ -104,10 +105,17 @@ export async function visaoConcorrente(ator: UsuarioAtual, id: string) {
   const ultima = await prisma.coletaEspiao.findFirst({ where: { status: { not: "rodando" } }, orderBy: { iniciadaEm: "desc" }, select: { erros: true, iniciadaEm: true } });
   return {
     ...c,
+    midias: c.midias.map(({ capa, ...m }) => ({ ...m, temCapa: capa !== null })),
     errosUltimaColeta: errosDoConcorrente(ultima?.erros, c.id), sinais: (c.sinais as SinalBanco[]).map(paraSinal), paginas: c.paginas.map((p) => ({ ...p, versoes: p.versoes.map((v) => ({ ...v, precos: Array.isArray(v.precos) ? (v.precos as string[]) : [] })) })),
   };
 }
 export type VisaoConcorrente = Awaited<ReturnType<typeof visaoConcorrente>>;
+
+/** Capa guardada de um post de concorrente (bytes e tipo), ou null. */
+export async function obterCapa(ator: UsuarioAtual, midiaId: string): Promise<{ dados: Uint8Array; tipo: string } | null> {
+  exigirVer(ator);
+  return prisma.capaMidiaConcorrente.findUnique({ where: { midiaId }, select: { dados: true, tipo: true } });
+}
 
 /** Sinais novos desde a última visita ao Espião (sem visita: os da semana atual). */
 export async function contarSinaisNovos(usuarioId: string, agora: Date = new Date()): Promise<number> {

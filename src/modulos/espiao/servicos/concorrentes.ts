@@ -116,7 +116,7 @@ export async function situacaoConfiguracao(ator: UsuarioAtual) {
       orderBy: [{ ativo: "desc" }, { nome: "asc" }],
       select: {
         id: true, nome: true, instagram: true, site: true, observacoes: true, ativo: true,
-        paginas: { where: { excluidoEm: null }, orderBy: { rotulo: "asc" }, select: { id: true, url: true, rotulo: true, ativa: true, legivel: true, ultimaCapturaEm: true } },
+        paginas: { where: { excluidoEm: null }, orderBy: { rotulo: "asc" }, select: { id: true, url: true, rotulo: true, ativa: true, legivel: true, automatica: true, ultimaCapturaEm: true } },
       },
     }),
     prisma.contaInstagram.findFirst({ where: { ativa: true }, select: { usuario: true } }),

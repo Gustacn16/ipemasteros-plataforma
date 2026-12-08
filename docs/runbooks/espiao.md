@@ -20,13 +20,13 @@ No mesmo lugar do passo 2, adicione `ESPIAO_TRANSCRICAO` = `desligada`. O espiã
 ## 4. Agendar a coleta
 No hPanel → **Avançado → Tarefas Cron**, crie uma tarefa diária:
 - Horário: `0 7 * * *` (o servidor está em UTC; isso dá ≈ 4h em Brasília).
-- Comando: `curl -s -H "Authorization: Bearer SEU_CRON_SECRET" https://<domínio>/api/cron/espiao`, trocando `SEU_CRON_SECRET` pelo mesmo segredo das outras tarefas cron e `<domínio>` pelo endereço do site.
+- Comando: `curl -s --max-time 1500 -H "Authorization: Bearer SEU_CRON_SECRET" https://<domínio>/api/cron/espiao`, trocando `SEU_CRON_SECRET` pelo mesmo segredo das outras tarefas cron e `<domínio>` pelo endereço do site.
 
-A tarefa roda todo dia, mas só coleta uma vez por semana (ou retoma uma coleta que parou).
+Todo dia a tarefa lê seguidores, posts e capas (é o que faz o número de seguidores andar). Uma vez por semana ela também faz a coleta completa (sites, transcrições, sinais e análise) e espera terminar, por isso o `--max-time 1500` (25 min). Se já existe a tarefa sem `--max-time`, edite e acrescente.
 
 ## 5. Cadastrar e coletar
 1. Em **Espião → Configurar → Novo concorrente**, cadastre os 5 concorrentes (nome, @ e domínio).
-2. Em cada um, adicione as páginas de venda que quer acompanhar (até 10).
+2. O espião lê sozinho a página inicial do domínio e cadastra as páginas de pós que achar lá (marcadas "achada no site"). Remova as que não interessarem e adicione à mão as landing pages que ele não achar (até 10 no total).
 3. Clique em **Coletar agora**. A coleta roda em segundo plano: espere alguns minutos e atualize a página.
 4. A primeira coleta é só a linha de base, então os sinais aparecem a partir da segunda (na semana seguinte, ou num novo "Coletar agora" depois).
 5. Confira o **Gasto do mês** na mesma tela. O teto começa em US$ 10.
