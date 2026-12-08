@@ -9,7 +9,7 @@ import { listarEtiquetas } from "./detalhes";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-/** Espaços visíveis com suas listas, para a barra lateral. */
+/** Espaços visíveis com suas listas e páginas, para a barra lateral. */
 export async function listarArvore(ator: UsuarioAtual) {
   return prisma.espaco.findMany({
     where: filtroEspacosVisiveis(ator),
@@ -22,6 +22,11 @@ export async function listarArvore(ator: UsuarioAtual) {
         where: { excluidoEm: null },
         orderBy: [{ ordem: "asc" }, { nome: "asc" }],
         select: { id: true, nome: true },
+      },
+      paginas: {
+        where: { excluidoEm: null },
+        orderBy: [{ ordem: "asc" }, { titulo: "asc" }],
+        select: { id: true, titulo: true, paiId: true },
       },
     },
   });
