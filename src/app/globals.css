@@ -183,3 +183,127 @@
     -webkit-touch-callout: none;
   }
 }
+/* Texto das páginas de Tarefas (editor TipTap), no estilo do Notion. */
+.pagina-conteudo {
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.pagina-conteudo > * + * {
+  margin-top: 0.5em;
+}
+.pagina-conteudo h1 {
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-top: 1.2em;
+}
+.pagina-conteudo h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin-top: 1em;
+}
+.pagina-conteudo h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-top: 0.8em;
+}
+.pagina-conteudo ul:not([data-type="taskList"]) {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.pagina-conteudo ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+.pagina-conteudo li > p {
+  margin: 0;
+}
+.pagina-conteudo ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.pagina-conteudo ul[data-type="taskList"] li {
+  display: flex;
+  gap: 0.5em;
+  align-items: flex-start;
+}
+.pagina-conteudo ul[data-type="taskList"] li > label {
+  margin-top: 0.3em;
+  user-select: none;
+}
+.pagina-conteudo ul[data-type="taskList"] li > label input {
+  width: 1em;
+  height: 1em;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.pagina-conteudo ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+.pagina-conteudo ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.pagina-conteudo blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 1em;
+  color: var(--muted-foreground);
+}
+.pagina-conteudo pre {
+  background: var(--muted);
+  border-radius: 0.5rem;
+  padding: 0.75em 1em;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 13px;
+  overflow-x: auto;
+}
+.pagina-conteudo :not(pre) > code {
+  background: var(--muted);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.3em;
+  font-size: 0.9em;
+}
+.pagina-conteudo a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pagina-conteudo hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.2em 0;
+}
+.pagina-conteudo .tableWrapper {
+  overflow-x: auto;
+}
+.pagina-conteudo table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+.pagina-conteudo th,
+.pagina-conteudo td {
+  border: 1px solid var(--border);
+  padding: 0.35em 0.6em;
+  vertical-align: top;
+  min-width: 4em;
+}
+.pagina-conteudo th {
+  background: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+.pagina-conteudo .selectedCell {
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+}
+.pagina-conteudo p.is-editor-empty:first-child::before,
+.pagina-conteudo .is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  opacity: 0.6;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
