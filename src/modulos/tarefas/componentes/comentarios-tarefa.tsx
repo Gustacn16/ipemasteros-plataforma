@@ -7,7 +7,7 @@ import { Button } from "@/componentes/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/componentes/ui/dropdown-menu";
 import { formatarDataHora } from "@/lib/datas";
 import { cn } from "@/lib/utils";
-import { comentarAcao, editarComentarioAcao, excluirComentarioAcao } from "../acoes/comentarios";
+import { comentarAcao, editarComentarioAcao, excluirComentarioAcao, marcarMencoesTarefaLidasAcao } from "../acoes/comentarios";
 import { TAMANHO_MAXIMO_COMENTARIO, consultaMencao, partesComentario } from "../regras/comentario";
 import { avisar } from "./avisar";
 import { CLASSE_TITULO_SECAO } from "./exibicao";
@@ -77,7 +77,10 @@ function CaixaComentario({
   const [destaque, setDestaque] = useState(0);
   const [pendente, iniciar] = useTransition();
 
-  const sugestoes = consulta ? pessoas.filter((p) => semAcento(p.nome).includes(semAcento(consulta.termo))).slice(0, 6) : [];
+  // Depois de um nome já escolhido ("@Ana " + palavra seguinte), a lista não reabre.
+  const nomeCompleto = consulta && pessoas.some((p) => semAcento(consulta.termo).startsWith(`${semAcento(p.nome)} `));
+  const sugestoes =
+    consulta && !nomeCompleto ? pessoas.filter((p) => semAcento(p.nome).includes(semAcento(consulta.termo))).slice(0, 6) : [];
   const abertas = sugestoes.length > 0;
 
   function atualizarConsulta(valor: string, cursor: number) {
@@ -87,8 +90,9 @@ function CaixaComentario({
 
   function escolher(p: Pessoa) {
     if (!consulta) return;
-    const cursor = campo.current?.selectionStart ?? texto.length;
-    const novo = `${texto.slice(0, consulta.inicio)}@${p.nome} ${texto.slice(cursor)}`;
+    // Troca exatamente o "@termo" digitado, sem depender de onde o cursor está agora.
+    const fim = consulta.inicio + 1 + consulta.termo.length;
+    const novo = `${texto.slice(0, consulta.inicio)}@${p.nome} ${texto.slice(fim)}`;
     const posicao = consulta.inicio + p.nome.length + 2;
     setTexto(novo);
     setMencionados((m) => (m.includes(p.id) ? m : [...m, p.id]));
@@ -138,6 +142,10 @@ function CaixaComentario({
           onBlur={() => setTimeout(() => setConsulta(null), 150)}
           onKeyDown={(e) => {
             if (abertas) {
+              if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+                setConsulta(null);
+                return;
+              }
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 const passo = e.key === "ArrowDown" ? 1 : -1;
@@ -286,10 +294,8 @@ export function ComentariosTarefa({
   mencionaveis,
   usuarioId,
   podeApagarQualquer,
-  mencoesLidasAgora,
 }: {
   tarefaId: string;
-  mencoesLidasAgora: number;
   comentarios: Comentario[];
   mencionaveis: Pessoa[];
   usuarioId: string;
@@ -298,8 +304,10 @@ export function ComentariosTarefa({
   const router = useRouter();
   // Abrir a tarefa marcou menções como lidas: atualiza o número do menu.
   useEffect(() => {
-    if (mencoesLidasAgora > 0) router.refresh();
-  }, [mencoesLidasAgora, router]);
+    void marcarMencoesTarefaLidasAcao(tarefaId).then((r) => {
+      if (r.ok && r.dados && r.dados.marcadas > 0) router.refresh();
+    });
+  }, [tarefaId, router]);
   return (
     <section className="grid gap-3" aria-labelledby="titulo-comentarios">
       <h3 id="titulo-comentarios" className={cn("flex items-center gap-1.5", CLASSE_TITULO_SECAO)}>
