@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { esquemaEspaco, esquemaStatusLista } from "./estrutura";
+import { esquemaSalvarPagina } from "./pagina";
 import { esquemaAtualizarTarefa, esquemaNovaTarefa } from "./tarefa";
 
 describe("esquemas de estrutura", () => {
@@ -66,5 +67,17 @@ describe("esquemas de tarefa", () => {
     const r = esquemaAtualizarTarefa.safeParse({ ...base, dataInicio: "2026-11-28" });
     expect(r.success).toBe(false);
     expect(r.error?.issues[0]?.path).toEqual(["dataInicio"]);
+  });
+});
+
+describe("esquema da página", () => {
+  const base = { paginaId: "p1", versao: 1, conteudo: { type: "doc" } };
+
+  it("título vazio vira Sem título", () => {
+    expect(esquemaSalvarPagina.parse({ ...base, titulo: "   " }).titulo).toBe("Sem título");
+  });
+
+  it("recusa título com mais de 120 caracteres", () => {
+    expect(esquemaSalvarPagina.safeParse({ ...base, titulo: "x".repeat(121) }).success).toBe(false);
   });
 });

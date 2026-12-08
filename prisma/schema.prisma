@@ -51,6 +51,7 @@ model Usuario {
 
   membroDeEspacos   MembroEspaco[]
   tarefasCriadas    Tarefa[]            @relation("TarefasCriadas")
+  paginasCriadas    PaginaTarefas[]     @relation("PaginasCriadas")
   tarefasAtribuidas TarefaResponsavel[]
   historicoTarefas  HistoricoTarefa[]
 
@@ -262,6 +263,7 @@ model Espaco {
   membros   MembroEspaco[]
   listas    Lista[]
   etiquetas Etiqueta[]
+  paginas   PaginaTarefas[]
 
   @@map("espacos")
 }
@@ -288,12 +290,42 @@ model Lista {
   criadoEm     DateTime  @default(now()) @map("criado_em")
   atualizadoEm DateTime  @updatedAt @map("atualizado_em")
 
-  espaco  Espaco        @relation(fields: [espacoId], references: [id])
+  espaco  Espaco          @relation(fields: [espacoId], references: [id])
   status  StatusLista[]
   tarefas Tarefa[]
+  paginas PaginaTarefas[]
 
   @@index([espacoId])
   @@map("listas")
+}
+
+/// Página no estilo Notion dentro de um espaço (spec 2026-12-08-tarefas-paginas).
+model PaginaTarefas {
+  id           String    @id @default(cuid())
+  espacoId     String    @map("espaco_id")
+  paiId        String?   @map("pai_id")
+  titulo       String    @default("Sem título") @db.VarChar(120)
+  /// Documento do TipTap, validado em regras/pagina.ts.
+  conteudo     Json?
+  /// Lista mostrada no painel de tarefas (mesmo espaço).
+  listaId      String?   @map("lista_id")
+  ordem        Decimal   @db.Decimal(20, 10)
+  /// Trava otimista: cada salvamento confere e soma 1.
+  versao       Int       @default(1)
+  criadoPorId  String    @map("criado_por_id")
+  excluidoEm   DateTime? @map("excluido_em")
+  criadoEm     DateTime  @default(now()) @map("criado_em")
+  atualizadoEm DateTime  @updatedAt @map("atualizado_em")
+
+  espaco    Espaco          @relation(fields: [espacoId], references: [id])
+  pai       PaginaTarefas?  @relation("Subpaginas", fields: [paiId], references: [id])
+  filhas    PaginaTarefas[] @relation("Subpaginas")
+  lista     Lista?          @relation(fields: [listaId], references: [id])
+  criadoPor Usuario         @relation("PaginasCriadas", fields: [criadoPorId], references: [id])
+
+  @@index([espacoId])
+  @@index([paiId])
+  @@map("paginas_tarefas")
 }
 
 model StatusLista {

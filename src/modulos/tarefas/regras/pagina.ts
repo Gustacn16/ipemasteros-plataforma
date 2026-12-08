@@ -1,0 +1,99 @@
+/** Regras puras das páginas de Tarefas (spec 2026-12-08-tarefas-paginas). */
+
+export const TAMANHO_MAXIMO_PAGINA = 1_000_000;
+export const ERRO_PAGINA_GRANDE = "Página grande demais, divida em subpáginas.";
+export const ERRO_CONFLITO_PAGINA = "Outra pessoa alterou esta página. Copie o seu texto e recarregue.";
+export const ERRO_PAGINA_CICLO = "Uma página não pode ficar dentro dela mesma.";
+
+/** Só o que o editor da página produz; o resto é recusado (cliente alterado). */
+const NOS_ACEITOS = new Set([
+  "doc",
+  "paragraph",
+  "heading",
+  "text",
+  "bulletList",
+  "orderedList",
+  "listItem",
+  "taskList",
+  "taskItem",
+  "blockquote",
+  "codeBlock",
+  "horizontalRule",
+  "hardBreak",
+  "table",
+  "tableRow",
+  "tableHeader",
+  "tableCell",
+]);
+const MARCAS_ACEITAS = new Set(["bold", "italic", "strike", "code", "link", "underline"]);
+const PROTOCOLOS_LINK = ["http:", "https:", "mailto:"];
+
+type No = { type?: unknown; content?: unknown; marks?: unknown; attrs?: unknown };
+
+function linkSeguro(href: unknown): boolean {
+  if (typeof href !== "string") return false;
+  try {
+    return PROTOCOLOS_LINK.includes(new URL(href).protocol);
+  } catch {
+    return false;
+  }
+}
+
+function validarNo(no: unknown): string | null {
+  if (!no || typeof no !== "object") return "Conteúdo inválido.";
+  const { type, content, marks } = no as No;
+  if (typeof type !== "string" || !NOS_ACEITOS.has(type)) return "A página tem um bloco que o editor não aceita.";
+  if (marks !== undefined) {
+    if (!Array.isArray(marks)) return "Conteúdo inválido.";
+    for (const m of marks as No[]) {
+      if (!m || typeof m.type !== "string" || !MARCAS_ACEITAS.has(m.type)) return "A página tem uma formatação que o editor não aceita.";
+      if (m.type === "link" && !linkSeguro((m.attrs as { href?: unknown } | undefined)?.href)) return "Links só podem ser http, https ou e-mail.";
+    }
+  }
+  if (content !== undefined) {
+    if (!Array.isArray(content)) return "Conteúdo inválido.";
+    for (const filho of content) {
+      const erro = validarNo(filho);
+      if (erro) return erro;
+    }
+  }
+  return null;
+}
+
+/** null se o documento do TipTap pode ser gravado; senão, a mensagem para a tela. */
+export function validarConteudoPagina(doc: unknown): string | null {
+  if (JSON.stringify(doc ?? null).length > TAMANHO_MAXIMO_PAGINA) return ERRO_PAGINA_GRANDE;
+  if (!doc || typeof doc !== "object" || (doc as No).type !== "doc") return "Conteúdo inválido.";
+  return validarNo(doc);
+}
+
+type NoArvore = { id: string; paiId: string | null };
+
+/** Ids de todas as páginas abaixo da raiz (filhas, netas…), sem a raiz. */
+export function descendentes(paginas: NoArvore[], raizId: string): string[] {
+  const filhasDe = new Map<string, string[]>();
+  for (const p of paginas) if (p.paiId) filhasDe.set(p.paiId, [...(filhasDe.get(p.paiId) ?? []), p.id]);
+  const achados: string[] = [];
+  const fila = [...(filhasDe.get(raizId) ?? [])];
+  while (fila.length) {
+    const id = fila.shift()!;
+    if (id === raizId || achados.includes(id)) continue;
+    achados.push(id);
+    fila.push(...(filhasDe.get(id) ?? []));
+  }
+  return achados;
+}
+
+export type PaginaArvore<T> = T & { filhas: PaginaArvore<T>[] };
+
+/** Aninha as páginas por paiId, mantendo a ordem recebida. Pai ausente leva a página para a raiz. */
+export function montarArvore<T extends NoArvore>(paginas: T[]): PaginaArvore<T>[] {
+  const nos = new Map(paginas.map((p) => [p.id, { ...p, filhas: [] as PaginaArvore<T>[] }]));
+  const raiz: PaginaArvore<T>[] = [];
+  for (const p of paginas) {
+    const no = nos.get(p.id)!;
+    const pai = p.paiId ? nos.get(p.paiId) : undefined;
+    (pai ? pai.filhas : raiz).push(no);
+  }
+  return raiz;
+}
