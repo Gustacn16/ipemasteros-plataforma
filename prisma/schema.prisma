@@ -49,11 +49,13 @@ model Usuario {
   convitesEnviados Convite[]      @relation("ConvitesEnviados")
   logsAuditoria    LogAuditoria[]
 
-  membroDeEspacos   MembroEspaco[]
-  tarefasCriadas    Tarefa[]            @relation("TarefasCriadas")
-  paginasCriadas    PaginaTarefas[]     @relation("PaginasCriadas")
-  tarefasAtribuidas TarefaResponsavel[]
-  historicoTarefas  HistoricoTarefa[]
+  membroDeEspacos    MembroEspaco[]
+  tarefasCriadas     Tarefa[]            @relation("TarefasCriadas")
+  paginasCriadas     PaginaTarefas[]     @relation("PaginasCriadas")
+  comentariosTarefas ComentarioTarefa[]
+  mencoesComentarios MencaoComentario[]
+  tarefasAtribuidas  TarefaResponsavel[]
+  historicoTarefas   HistoricoTarefa[]
 
   conteudosResponsavel  Conteudo[]             @relation("ConteudoResponsavel")
   conteudosCriados      Conteudo[]             @relation("ConteudoCriadoPor")
@@ -372,6 +374,7 @@ model Tarefa {
   checklist    ItemChecklist[]
   etiquetas    TarefaEtiqueta[]
   historico    HistoricoTarefa[]
+  comentarios  ComentarioTarefa[]
 
   @@index([listaId, statusId, ordem])
   @@index([tarefaPaiId])
@@ -440,6 +443,39 @@ enum CampoHistorico {
   dataEntrega  @map("data_entrega")
   prioridade
   lista
+}
+
+/// Comentário na tarefa (atualizações e correções). Texto puro; links e tempos são destacados na tela.
+model ComentarioTarefa {
+  id         String    @id @default(cuid())
+  tarefaId   String    @map("tarefa_id")
+  autorId    String    @map("autor_id")
+  texto      String    @db.Text
+  editadoEm  DateTime? @map("editado_em")
+  excluidoEm DateTime? @map("excluido_em")
+  criadoEm   DateTime  @default(now()) @map("criado_em")
+
+  tarefa  Tarefa             @relation(fields: [tarefaId], references: [id], onDelete: Cascade)
+  autor   Usuario            @relation(fields: [autorId], references: [id])
+  mencoes MencaoComentario[]
+
+  @@index([tarefaId, criadoEm])
+  @@index([autorId])
+  @@map("comentarios_tarefas")
+}
+
+/// Pessoa marcada com @ num comentário; lidaEm vazio = aviso pendente.
+model MencaoComentario {
+  comentarioId String    @map("comentario_id")
+  usuarioId    String    @map("usuario_id")
+  lidaEm       DateTime? @map("lida_em")
+
+  comentario ComentarioTarefa @relation(fields: [comentarioId], references: [id], onDelete: Cascade)
+  usuario    Usuario          @relation(fields: [usuarioId], references: [id])
+
+  @@id([comentarioId, usuarioId])
+  @@index([usuarioId, lidaEm])
+  @@map("mencoes_comentarios")
 }
 
 /// Somente inserção: cada mudança de status, responsáveis, datas, prioridade ou lista.

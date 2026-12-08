@@ -23,7 +23,8 @@ Especificação da F1a: `docs/superpowers/specs/2026-11-02-f1a-tarefas-design.md
 | `ItemChecklist` | id, tarefaId, texto, concluido, ordem |
 | `Etiqueta` | id, espacoId, nome, cor |
 | `TarefaEtiqueta` | tarefaId, etiquetaId |
-| `Comentario` | id, tarefaId, autorId, texto, menciona (usuários), criadoEm |
+| `ComentarioTarefa` | id, tarefaId, autorId, texto (até 5000), editadoEm?, excluidoEm?, criadoEm |
+| `MencaoComentario` | comentarioId, usuarioId, lidaEm? (vazio = aviso pendente) |
 | `Anexo` | id, tarefaId, nomeArquivo, tamanho, mime, chaveStorage, enviadoPorId |
 | `HistoricoTarefa` | id, tarefaId, usuarioId, campo, valorAntes, valorDepois, criadoEm |
 | `PaginaTarefas` | id, espacoId, paiId? (subpágina), titulo, conteudo (JSON do TipTap), listaId? (lista do painel), ordem, versao, criadoPorId, excluidoEm |
@@ -39,7 +40,9 @@ Especificação da F1a: `docs/superpowers/specs/2026-11-02-f1a-tarefas-design.md
   - **Calendário:** por data de entrega.
 - **Minhas tarefas** (`/tarefas/minhas`): tudo atribuído a mim, agrupado em "Atrasadas", "Hoje", "Próximos 7 dias", "Depois" e "Sem data". No topo, três cartões de resumo (Atrasadas, Hoje e Próximos 7 dias). Cada linha mostra o título, o chip de prazo ("Atrasada N dias", "Vence hoje", "Vence amanhã", "Em N dias", data curta ou "Concluída"; regra `rotuloChipPrazo` em `regras/prazo.ts`) e o chip de status na cor da lista (`ChipPrazo` e `ChipStatus`, em `componentes/chips-tarefa.tsx`). Sem tarefas, aparece "Nada atribuído a você".
 - **Relatório** (`/tarefas/relatorio`): no topo, quatro cartões com os números do próprio usuário (abertas, atrasadas agora, entregues no período e % no prazo em anel); entregues e % no prazo mostram a variação contra o período anterior de mesma duração (em % e em pontos percentuais; some sem base de comparação). Abaixo, o pódio do período (só para quem vê a equipe: até 3 pessoas com mais entregas no prazo, desempate por % e nome; some se ninguém entregou no prazo) e o gráfico de entregas por semana (seg–dom; acima de 13 semanas, por mês) em colunas empilhadas no prazo / com atraso / sem data, no mesmo escopo da tabela e contando cada tarefa uma vez. Por fim, uma tabela por pessoa com as mesmas colunas (no celular, um cartão por pessoa). Admin e gestor (`tarefas:ver_relatorio_equipe`) veem a equipe toda (usuários ativos com tarefa no filtro); os demais veem só a própria linha. Filtros na URL: período (`periodo=semana|mes|mes_passado|intervalo`, com `de` e `ate` no intervalo livre; padrão este mês; semana de segunda a domingo) e espaço (`espaco`, padrão todos os visíveis). Clicar numa pessoa (`?pessoa=id`) lista as tarefas dela que entraram na conta, com o selo "No prazo", "Atrasada" ou "Sem data".
-- **Detalhe da tarefa** (painel lateral; tela cheia no celular; Esc fecha): cabeçalho fixo com o caminho (espaço › lista › tarefa principal), as ações excluir e fechar, e os chips de status (`ChipStatus`) e de prazo (`ChipPrazo`). O corpo é dividido em seções com título discreto e separador: Detalhes (status, título, datas, prioridade, responsáveis, descrição), Etiquetas, Checklist, Subtarefas e Histórico. No celular (abaixo de `sm`), "Salvar alterações" fica numa barra fixa no rodapé do painel. Checklist e histórico usam a cor `primary`. Anexos e comentários ficam para a F1c.
+- **Detalhe da tarefa** (painel lateral; tela cheia no celular; Esc fecha): cabeçalho fixo com o caminho (espaço › lista › tarefa principal), as ações excluir e fechar, e os chips de status (`ChipStatus`) e de prazo (`ChipPrazo`). O corpo é dividido em seções com título discreto e separador: Detalhes (status, título, datas, prioridade, responsáveis, descrição), Etiquetas, Checklist, Subtarefas, Comentários e Histórico. No celular (abaixo de `sm`), "Salvar alterações" fica numa barra fixa no rodapé do painel. Checklist e histórico usam a cor `primary`. Anexos ficam para a F1c.
+- **Comentários** (seção do painel, acima do Histórico): do mais antigo para o mais novo; texto puro com links http/https clicáveis, tempos de vídeo (`01:23`, `1:02:10`) e `@Nome` dos marcados em destaque. `@` abre a lista de quem pode ser marcado (membros do espaço, admin e gestor); Ctrl/⌘+Enter envia. Cada um edita e apaga os próprios; admin e gestor apagam qualquer um. Cartão do quadro e Lista mostram o número de comentários.
+- **Menções** (`/tarefas/mencoes`): as últimas 50 menções a você, com ponto nas não lidas e "Marcar todas como lidas". O número de não lidas aparece no item Tarefas do menu principal e em "Menções" no menu do módulo. Abrir a tarefa marca como lidas as menções dela.
 - **Páginas** (`/tarefas/paginas/[paginaId]`, estilo Notion): ficam no menu do módulo, dentro de cada espaço, abaixo das listas (botão de nova página ao lado do "+" de lista; "…" para mover ou excluir; "+" para subpágina). A página tem título e um editor visual (TipTap) com texto, títulos, listas, checklist, citação, código, divisória e tabela, pela barra de ferramentas ou digitando "/". Salva sozinha (1,5 s depois de parar de digitar). Ao lado, o painel "Tarefas" mostra uma lista do espaço (a escolha vale para todos que abrem a página), com criação rápida, marcar como concluída e "Esconder concluídas" (preferência no navegador). No rodapé, as subpáginas.
 - **Configurações do espaço/lista:** membros, status e etiquetas. A página do espaço usa `CabecalhoPagina`; ela, o diálogo de status e o menu do módulo usam só tokens de cor (item ativo do menu em `accent`).
 
@@ -52,7 +55,7 @@ Especificação da F1a: `docs/superpowers/specs/2026-11-02-f1a-tarefas-design.md
 6. Concluir uma tarefa pai com subtarefas abertas pede confirmação.
 7. Cada pessoa só vê os espaços em que é membro; admin e gestor veem todos. Só membros (ou admin/gestor) podem ser atribuídos; quem sai do espaço continua responsável pelas tarefas que já tinha.
 8. Professor só vê as tarefas em que é responsável, sem navegar nos espaços.
-9. Menção com `@usuario` em comentário gera notificação no sistema.
+9. Menção com `@Nome` em comentário gera aviso no sistema (número no menu e tela Menções). Só vale para quem pode ser responsável no espaço e cujo `@Nome` está no texto; marcar a si mesmo não conta. Ao editar, menções novas entram como não lidas e as retiradas somem.
 10. Toda alteração de status, responsável, datas ou prioridade gera uma linha em `HistoricoTarefa`.
 11. Arrastar para reordenar usa ordenação fracionária (`ordem` decimal) para evitar reescrever a lista inteira.
 12. Páginas: criar, mover e excluir exige `tarefas:gerenciar_listas`; editar o conteúdo exige ser membro do espaço (ou admin/gestor). Excluir uma página exclui também as subpáginas. Uma página não pode ser movida para dentro dela mesma.
@@ -86,7 +89,9 @@ Tarefas recorrentes, controle de tempo (time tracking), automações ("quando X 
 
 **Páginas (feito):** páginas e subpáginas por espaço com editor visual, salvamento automático e painel de tarefas de uma lista.
 
-**Próximos:** o restante do bloco 3 (2FA). Pastas, comentários, anexos, calendário e texto formatado ficam para a F1c.
+**Comentários (feito):** comentários com links, tempos de vídeo e @menção, contador nos cartões e tela Menções.
+
+**Próximos:** o restante do bloco 3 (2FA). Pastas, anexos, calendário e texto formatado ficam para a F1c.
 
 ## Dúvidas em aberto
 - As notificações por e-mail são necessárias ou bastam as notificações no sistema?

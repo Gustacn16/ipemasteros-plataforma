@@ -18,6 +18,7 @@ import {
   podeExcluirTarefa,
   usuariosAtribuiveis,
 } from "./acesso";
+import { dadosComentarios } from "./comentarios";
 import { listarEtiquetas } from "./detalhes";
 import { proximaOrdem } from "./ordem";
 
@@ -30,7 +31,7 @@ const selecaoResumo = {
   statusId: true,
   tarefaPaiId: true,
   responsaveis: { select: { usuario: { select: { id: true, nome: true, imagem: true } } } },
-  _count: { select: { subtarefas: { where: { excluidoEm: null } } } },
+  _count: { select: { subtarefas: { where: { excluidoEm: null } }, comentarios: { where: { excluidoEm: null } } } },
   checklist: { select: { concluido: true } },
   etiquetas: { select: { etiqueta: { select: { id: true, nome: true, cor: true } } } },
 } satisfies Prisma.TarefaSelect;
@@ -97,7 +98,7 @@ export async function obterTarefa(ator: UsuarioAtual, tarefaId: string) {
       },
     },
   });
-  const [statusDaLista, atribuiveis, etiquetasDoEspaco] = await Promise.all([
+  const [statusDaLista, atribuiveis, etiquetasDoEspaco, comentarios] = await Promise.all([
     prisma.statusLista.findMany({
       where: { listaId: tarefa.listaId },
       orderBy: { ordem: "asc" },
@@ -105,9 +106,13 @@ export async function obterTarefa(ator: UsuarioAtual, tarefaId: string) {
     }),
     usuariosAtribuiveis(tarefa.lista.espacoId),
     listarEtiquetas(tarefa.lista.espacoId),
+    dadosComentarios(ator, tarefa.id, tarefa.lista.espacoId),
   ]);
   return {
     tarefa,
+    ...comentarios,
+    usuarioId: ator.id,
+    podeApagarQualquerComentario: temPermissao(ator.papel, "tarefas:ver_todos_espacos"),
     statusDaLista,
     atribuiveis,
     etiquetasDoEspaco,

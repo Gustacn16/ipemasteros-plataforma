@@ -16,6 +16,7 @@ import type { obterTarefa } from "../servicos/tarefas";
 import { avisar } from "./avisar";
 import { ChecklistTarefa } from "./checklist-tarefa";
 import { ChipPrazo, ChipStatus } from "./chips-tarefa";
+import { ComentariosTarefa } from "./comentarios-tarefa";
 import { EtiquetasTarefa } from "./etiquetas";
 import { CLASSE_TITULO_SECAO, PontoCor, valorInputData } from "./exibicao";
 import { HistoricoTarefa } from "./historico-tarefa";
@@ -272,6 +273,17 @@ export function PainelTarefa({ dados, urlFechar, modeloUrlTarefa }: { dados: Dad
               </section>
             </>
           )}
+
+          <Separator />
+
+          <ComentariosTarefa
+            tarefaId={tarefa.id}
+            comentarios={dados.comentarios}
+            mencionaveis={dados.mencionaveis}
+            usuarioId={dados.usuarioId}
+            podeApagarQualquer={dados.podeApagarQualquerComentario}
+            mencoesLidasAgora={dados.mencoesLidasAgora}
+          />
 
           <Separator />
 

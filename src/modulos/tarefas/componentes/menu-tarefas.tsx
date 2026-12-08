@@ -14,6 +14,7 @@ type Props = {
   espacos: EspacoMenu[] | null;
   podeCriarEspaco: boolean;
   podeCriarLista: boolean;
+  mencoesNaoLidas: number;
 };
 
 const botaoIcone = "text-muted-foreground hover:bg-muted hover:text-foreground rounded p-1";
@@ -136,6 +137,17 @@ function Conteudo(props: Props) {
     <nav aria-label="Tarefas" className="grid gap-4">
       <div className="grid gap-0.5">
         <ItemLink href="/tarefas/minhas">Minhas tarefas</ItemLink>
+        <ItemLink href="/tarefas/mencoes">
+          <span className="flex items-center justify-between gap-2">
+            Menções
+            {props.mencoesNaoLidas > 0 && (
+              <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] leading-5 font-semibold tabular-nums">
+                {props.mencoesNaoLidas}
+                <span className="sr-only"> não lidas</span>
+              </span>
+            )}
+          </span>
+        </ItemLink>
         <ItemLink href="/tarefas/relatorio">Relatório</ItemLink>
       </div>
       {props.espacos && <ArvoreEspacos {...props} espacos={props.espacos} />}

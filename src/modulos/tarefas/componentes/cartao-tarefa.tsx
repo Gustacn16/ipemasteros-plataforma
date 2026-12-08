@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeftIcon, CheckCircle2Icon, CheckIcon, ListTreeIcon, MoreHorizontalIcon } from "lucide-react";
+import { ArrowRightLeftIcon, CheckCircle2Icon, CheckIcon, ListTreeIcon, MessageSquareIcon, MoreHorizontalIcon } from "lucide-react";
 import Link from "next/link";
 import {
   DropdownMenu,
@@ -66,7 +66,9 @@ export function CartaoTarefa({ tarefa, href, status, subtarefas, pendente, mover
   const itensFeitos = tarefa.checklist.filter((i) => i.concluido).length;
   const etiquetas = tarefa.etiquetas.map((e) => e.etiqueta);
 
-  const comRodape = Boolean(tarefa.dataEntrega) || itens > 0 || (subtarefas?.total ?? 0) > 0 || concluida || tarefa.responsaveis.length > 0;
+  const comentarios = tarefa._count.comentarios;
+  const comRodape =
+    Boolean(tarefa.dataEntrega) || itens > 0 || (subtarefas?.total ?? 0) > 0 || comentarios > 0 || concluida || tarefa.responsaveis.length > 0;
 
   return (
     <article
@@ -153,6 +155,14 @@ export function CartaoTarefa({ tarefa, href, status, subtarefas, pendente, mover
                   title={`${subtarefas.concluidas} de ${subtarefas.total} subtarefas concluídas`}
                 >
                   <ListTreeIcon className="size-3" strokeWidth={2.25} aria-hidden /> {subtarefas.concluidas}/{subtarefas.total}
+                </span>
+              )}
+              {comentarios > 0 && (
+                <span
+                  className="text-muted-foreground inline-flex items-center gap-1 text-[11.5px] tabular-nums"
+                  title={`${comentarios} ${comentarios === 1 ? "comentário" : "comentários"}`}
+                >
+                  <MessageSquareIcon className="size-3" strokeWidth={2.25} aria-hidden /> {comentarios}
                 </span>
               )}
               {/* Com data, o chip de prazo já diz "Concluída". */}
