@@ -141,7 +141,8 @@ export function valoresDasVariaveis(variaveis: VariaveisDisparo, pessoa: PessoaD
 
 // ---------- dinheiro ----------
 
-async function precosELimite() {
+/** Preços por categoria e limite do mês da API oficial, da linha "unica" (ou os padrões). */
+export async function precosELimite() {
   const linha = await prisma.configuracaoWhatsapp.findUnique({ where: { id: "unica" } });
   return {
     precos: {

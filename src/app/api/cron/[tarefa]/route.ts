@@ -6,6 +6,7 @@ import { recalcularMetricas } from "@/modulos/whatsapp/servicos/metricas";
 import { limparWhatsapp } from "@/modulos/whatsapp/servicos/limpeza";
 import { gerarRascunhosDaSemana } from "@/modulos/whatsapp/servicos/avisos-rascunho";
 import { conferirEventosMudados, dispararAvisosDaHora } from "@/modulos/whatsapp/servicos/avisos-envio";
+import { enviarLoteOficial, sincronizarOficialSeVencido } from "@/modulos/whatsapp/oficial/envio";
 import { coletarLotes, criarLoteDoDia } from "@/modulos/whatsapp/servicos/lote-ia";
 import { criarLoteAvaliacoes } from "@/modulos/whatsapp/servicos/lote-avaliacao";
 import { descreverErro } from "@/modulos/nexu/servicos/descrever-erro";
@@ -94,6 +95,7 @@ const TAREFAS: Record<string, () => Promise<Record<string, unknown>>> = {
     // A cada 5 min, em sequência. Só contagens na resposta: nada de texto do aviso nem jid.
     const agora = new Date();
     const feito: Record<string, unknown> = {};
+    let ok = true;
     try {
       // Falha nos rascunhos não segura os envios já aprovados.
       try {
@@ -105,12 +107,21 @@ const TAREFAS: Record<string, () => Promise<Record<string, unknown>>> = {
       // Conferir o evento vem antes de disparar: se falhar, nada é enviado nesta rodada.
       feito.eventos = await conferirEventosMudados(agora);
       feito.envios = await dispararAvisosDaHora(agora);
-      return { ok: true, ...feito };
     } catch (e) {
       // Só o tipo e o código do erro: a mensagem pode trazer dados do aviso.
       console.error("[whatsapp] falha nos envios de aviso:", descreverErro(e));
-      return { ok: false, ...feito };
+      ok = false;
     }
+    // API oficial num try próprio: falhar aqui não muda o resultado dos avisos, e vice-versa.
+    try {
+      feito.oficial = await enviarLoteOficial(agora);
+    } catch (e) {
+      console.error("[whatsapp-oficial] falha no lote de envios:", descreverErro(e));
+      feito.oficial = { configurada: true, erro: true };
+    }
+    // Uma vez por hora: modelos e estado do número (nunca lança).
+    await sincronizarOficialSeVencido(agora);
+    return { ok, ...feito };
   },
   "importar-stories-instagram": async () => {
     const r = await atualizarInstagram({ tipo: "stories", origem: "agendada" });

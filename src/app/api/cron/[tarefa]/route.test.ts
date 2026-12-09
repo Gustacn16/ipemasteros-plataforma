@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   dispararAvisosDaHora: vi.fn(),
   fotoDiaria: vi.fn(),
   iniciarColeta: vi.fn(),
+  enviarLoteOficial: vi.fn(),
+  sincronizarOficialSeVencido: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -22,6 +24,10 @@ vi.mock("@/modulos/whatsapp/servicos/avisos-envio", () => ({
   conferirEventosMudados: mocks.conferirEventosMudados,
   dispararAvisosDaHora: mocks.dispararAvisosDaHora,
 }));
+vi.mock("@/modulos/whatsapp/oficial/envio", () => ({
+  enviarLoteOficial: mocks.enviarLoteOficial,
+  sincronizarOficialSeVencido: mocks.sincronizarOficialSeVencido,
+}));
 vi.mock("@/modulos/nexu/servicos/limpeza", () => ({ limparConversasAntigas: vi.fn() }));
 vi.mock("@/modulos/espiao/servicos/coleta", () => ({ iniciarColeta: mocks.iniciarColeta, fotoDiaria: mocks.fotoDiaria }));
 vi.mock("@/modulos/espiao/servicos/limpeza", () => ({ limparEspiaoAntigo: vi.fn(async () => ({})) }));
@@ -33,6 +39,8 @@ const chamar = (tarefa: string) =>
     params: Promise.resolve({ tarefa }),
   } as Parameters<typeof GET>[1]);
 
+const SEM_CONFIG = { configurada: false, enviados: 0, falhas: 0, presos: 0, foraDoHorario: false, limiteAtingido: false };
+
 beforeEach(() => {
   process.env.CRON_SECRET = "s3gredo";
   mocks.criarLoteDoDia.mockReset();
@@ -42,6 +50,8 @@ beforeEach(() => {
   mocks.dispararAvisosDaHora.mockReset();
   mocks.fotoDiaria.mockReset();
   mocks.iniciarColeta.mockReset();
+  mocks.enviarLoteOficial.mockReset().mockResolvedValue(SEM_CONFIG);
+  mocks.sincronizarOficialSeVencido.mockReset().mockResolvedValue({ sincronizou: false });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -84,6 +94,7 @@ describe("cron envios-whatsapp", () => {
       rascunhos: { criados: 1, jaExistiam: 0 },
       eventos: { voltaram: 0, interrompidos: 0 },
       envios: { avisos: 1, comandos: 2, semNumero: 0, acimaDoLimite: 0, atrasados: 0 },
+      oficial: SEM_CONFIG,
     });
     expect(ordem).toEqual(["rascunhos", "conferir", "disparar"]);
   });
@@ -103,10 +114,33 @@ describe("cron envios-whatsapp", () => {
     mocks.conferirEventosMudados.mockRejectedValue(new Error("jid 1203@g.us"));
     const r = await chamar("envios-whatsapp");
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ok: false, rascunhos: { criados: 0, jaExistiam: 0 } });
+    expect(await r.json()).toEqual({ ok: false, rascunhos: { criados: 0, jaExistiam: 0 }, oficial: SEM_CONFIG });
     expect(mocks.dispararAvisosDaHora).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalledWith(expect.any(String), "Error");
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("1203");
+  });
+
+  it("a API oficial roda depois dos avisos, mesmo quando eles falham", async () => {
+    const ordem: string[] = [];
+    mocks.gerarRascunhosDaSemana.mockResolvedValue({ criados: 0, jaExistiam: 0 });
+    mocks.conferirEventosMudados.mockImplementation(async () => (ordem.push("conferir"), Promise.reject(new Error("x"))));
+    mocks.enviarLoteOficial.mockImplementation(async () => (ordem.push("oficial"), { ...SEM_CONFIG, configurada: true, enviados: 2 }));
+    mocks.sincronizarOficialSeVencido.mockImplementation(async () => (ordem.push("sincronizar"), { sincronizou: true }));
+    const corpo = await (await chamar("envios-whatsapp")).json();
+    expect(corpo.ok).toBe(false);
+    expect(corpo.oficial).toMatchObject({ configurada: true, enviados: 2 });
+    expect(ordem).toEqual(["conferir", "oficial", "sincronizar"]);
+  });
+
+  it("falha na API oficial não muda o resultado dos avisos e não vaza a mensagem", async () => {
+    mocks.gerarRascunhosDaSemana.mockResolvedValue({ criados: 0, jaExistiam: 0 });
+    mocks.conferirEventosMudados.mockResolvedValue({ voltaram: 0, interrompidos: 0 });
+    mocks.dispararAvisosDaHora.mockResolvedValue({ avisos: 1, comandos: 0, semNumero: 0, acimaDoLimite: 0, atrasados: 0 });
+    mocks.enviarLoteOficial.mockRejectedValue(new Error("telefone 5561999990001"));
+    const corpo = await (await chamar("envios-whatsapp")).json();
+    expect(corpo).toMatchObject({ ok: true, envios: { avisos: 1 }, oficial: { erro: true } });
+    expect(mocks.sincronizarOficialSeVencido).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("5561");
   });
 });
 
