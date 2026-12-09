@@ -992,6 +992,7 @@ model Aluno {
 
   matriculas       Matricula[]
   contatosWhatsapp ContatoWhatsapp[]
+  contatosOficial  ContatoOficial[]
 
   @@index([nomeBusca])
   @@map("alunos")
@@ -1883,12 +1884,19 @@ model GastoEspiao {
 
 /// Linha única (id "unica"); sem linha valem os padrões do serviço.
 model ConfiguracaoWhatsapp {
-  id                   String   @id
-  modelo               String   @db.VarChar(60)
-  limiteMensalMicroUsd Int      @map("limite_mensal_micro_usd")
-  regrasAtendimento    Json?    @map("regras_atendimento")
-  atualizadoPorId      String?  @map("atualizado_por_id")
-  atualizadoEm         DateTime @updatedAt @map("atualizado_em")
+  id                     String    @id
+  modelo                 String    @db.VarChar(60)
+  limiteMensalMicroUsd   Int       @map("limite_mensal_micro_usd")
+  regrasAtendimento      Json?     @map("regras_atendimento")
+  /// Preços por mensagem da API oficial, em micro-US$.
+  precoUtilidadeMicroUsd Int       @default(6800) @map("preco_utilidade_micro_usd")
+  precoMarketingMicroUsd Int       @default(62500) @map("preco_marketing_micro_usd")
+  limiteOficialMicroUsd  Int       @default(50000000) @map("limite_oficial_micro_usd")
+  /// { nome, telefone, qualidade, limiteTier, lidoEm } lido da Meta.
+  estadoOficial          Json?     @map("estado_oficial")
+  modelosSincronizadosEm DateTime? @map("modelos_sincronizados_em")
+  atualizadoPorId        String?   @map("atualizado_por_id")
+  atualizadoEm           DateTime  @updatedAt @map("atualizado_em")
 
   atualizadoPor Usuario? @relation(fields: [atualizadoPorId], references: [id], onDelete: SetNull)
 
@@ -2412,4 +2420,185 @@ model GrupoPadraoTipoEvento {
 
   @@id([tipoId, conversaId])
   @@map("grupos_padrao_tipo_evento")
+}
+
+enum CategoriaModeloOficial {
+  utilidade
+  marketing
+}
+
+enum CabecalhoModeloOficial {
+  nenhum
+  texto
+  imagem
+  video
+}
+
+enum SituacaoModeloOficial {
+  rascunho
+  em_analise
+  aprovado
+  recusado
+  pausado
+  desativado
+}
+
+enum OrigemContatoOficial {
+  aluno
+  venda
+  manual
+}
+
+enum SituacaoDisparoOficial {
+  rascunho
+  aprovado
+  enviando
+  concluido
+  cancelado
+}
+
+enum SituacaoEnvioOficial {
+  pendente
+  enviando
+  enviado
+  entregue
+  lido
+  falhou
+  cancelado
+}
+
+/// Imagem ou vídeo de exemplo/cabeçalho de um modelo da API oficial; servida por nome aleatório.
+model MidiaOficial {
+  id            String   @id @default(cuid())
+  /// Hex aleatório de 32 caracteres, usado na URL pública.
+  nome          String   @unique @db.Char(32)
+  /// Tipo MIME.
+  tipo          String   @db.VarChar(40)
+  tamanho       Int
+  dados         Bytes    @db.MediumBlob
+  /// Identificador do upload de exemplo na Meta.
+  handleExemplo String?  @map("handle_exemplo") @db.VarChar(255)
+  criadoPorId   String?  @map("criado_por_id")
+  criadoEm      DateTime @default(now()) @map("criado_em")
+
+  modelos ModeloOficial[]
+
+  @@map("midias_oficial")
+}
+
+/// Modelo de mensagem (template) da API oficial da Meta.
+model ModeloOficial {
+  id                     String                 @id @default(cuid())
+  nome                   String                 @unique @db.VarChar(512)
+  categoria              CategoriaModeloOficial
+  cabecalho              CabecalhoModeloOficial @default(nenhum)
+  cabecalhoTexto         String?                @map("cabecalho_texto") @db.VarChar(60)
+  midiaId                String?                @map("midia_id")
+  corpo                  String                 @db.Text
+  /// string[] com um exemplo por variável.
+  exemplos               Json
+  rodape                 String?                @db.VarChar(60)
+  /// { tipo: "url" | "resposta"; texto: string; url?: string }[]
+  botoes                 Json
+  situacao               SituacaoModeloOficial  @default(rascunho)
+  motivo                 String?                @db.VarChar(255)
+  metaId                 String?                @unique @map("meta_id") @db.VarChar(64)
+  sugestao               Boolean                @default(false)
+  enviadoParaAprovacaoEm DateTime?              @map("enviado_para_aprovacao_em")
+  criadoPorId            String?                @map("criado_por_id")
+  criadoEm               DateTime               @default(now()) @map("criado_em")
+  atualizadoEm           DateTime               @updatedAt @map("atualizado_em")
+
+  midia    MidiaOficial?    @relation(fields: [midiaId], references: [id], onDelete: SetNull)
+  disparos DisparoOficial[]
+
+  @@map("modelos_oficial")
+}
+
+/// Pessoa que pode receber mensagens pela API oficial.
+model ContatoOficial {
+  id                     String               @id @default(cuid())
+  /// "55" + DDD + número com nono dígito.
+  telefone               String               @unique @db.VarChar(15)
+  nome                   String               @db.VarChar(150)
+  origem                 OrigemContatoOficial
+  alunoId                String?              @map("aluno_id")
+  consentimentoEm        DateTime             @default(now()) @map("consentimento_em")
+  consentimentoMarketing Boolean              @default(false) @map("consentimento_marketing")
+  descadastradoEm        DateTime?            @map("descadastrado_em")
+  motivoDescadastro      String?              @map("motivo_descadastro") @db.VarChar(60)
+  criadoEm               DateTime             @default(now()) @map("criado_em")
+  atualizadoEm           DateTime             @updatedAt @map("atualizado_em")
+
+  aluno     Aluno?            @relation(fields: [alunoId], references: [id], onDelete: SetNull)
+  envios    EnvioOficial[]
+  respostas RespostaOficial[]
+
+  @@map("contatos_oficial")
+}
+
+/// Disparo de um modelo aprovado para um público.
+model DisparoOficial {
+  id                    String                 @id @default(cuid())
+  titulo                String                 @db.VarChar(120)
+  modeloId              String                 @map("modelo_id")
+  publico               Json
+  /// { [n]: { tipo: "fixo"; valor } | { tipo: "campo"; campo } }
+  variaveis             Json
+  agendadoPara          DateTime               @map("agendado_para")
+  situacao              SituacaoDisparoOficial @default(rascunho)
+  custoEstimadoMicroUsd Int                    @default(0) @map("custo_estimado_micro_usd")
+  aprovadoPorId         String?                @map("aprovado_por_id")
+  aprovadoEm            DateTime?              @map("aprovado_em")
+  criadoPorId           String?                @map("criado_por_id")
+  criadoEm              DateTime               @default(now()) @map("criado_em")
+  atualizadoEm          DateTime               @updatedAt @map("atualizado_em")
+
+  modelo ModeloOficial  @relation(fields: [modeloId], references: [id], onDelete: Restrict)
+  envios EnvioOficial[]
+
+  @@index([situacao, agendadoPara])
+  @@map("disparos_oficial")
+}
+
+model EnvioOficial {
+  id            String               @id @default(cuid())
+  disparoId     String               @map("disparo_id")
+  contatoId     String               @map("contato_id")
+  /// Valores já resolvidos das variáveis do corpo.
+  parametros    Json
+  wamid         String?              @unique @db.VarChar(128)
+  situacao      SituacaoEnvioOficial @default(pendente)
+  erro          String?              @db.VarChar(255)
+  custoMicroUsd Int                  @default(0) @map("custo_micro_usd")
+  tentativas    Int                  @default(0)
+  enviadoEm     DateTime?            @map("enviado_em")
+  entregueEm    DateTime?            @map("entregue_em")
+  lidoEm        DateTime?            @map("lido_em")
+  atualizadoEm  DateTime             @updatedAt @map("atualizado_em")
+
+  disparo   DisparoOficial    @relation(fields: [disparoId], references: [id], onDelete: Cascade)
+  contato   ContatoOficial    @relation(fields: [contatoId], references: [id], onDelete: Cascade)
+  respostas RespostaOficial[]
+
+  @@unique([disparoId, contatoId])
+  @@index([situacao])
+  @@index([enviadoEm])
+  @@map("envios_oficial")
+}
+
+model RespostaOficial {
+  id           String   @id @default(cuid())
+  wamid        String   @unique @db.VarChar(128)
+  contatoId    String?  @map("contato_id")
+  envioId      String?  @map("envio_id")
+  /// Cortado em 1.000 caracteres.
+  texto        String   @db.Text
+  descadastrou Boolean  @default(false)
+  recebidaEm   DateTime @map("recebida_em")
+
+  contato ContatoOficial? @relation(fields: [contatoId], references: [id], onDelete: SetNull)
+  envio   EnvioOficial?   @relation(fields: [envioId], references: [id], onDelete: SetNull)
+
+  @@map("respostas_oficial")
 }

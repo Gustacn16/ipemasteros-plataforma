@@ -369,3 +369,12 @@ describe("permissão dos avisos nos grupos", () => {
     }
   });
 });
+
+describe("permissão da API oficial do WhatsApp", () => {
+  it("admin e gestor usam; os demais papéis não", () => {
+    for (const papel of ["admin", "gestor"] as const) expect(temPermissao(papel, "whatsapp:oficial")).toBe(true);
+    for (const papel of ["comercial", "colaborador", "professor", "aluno"] as const) {
+      expect(temPermissao(papel, "whatsapp:oficial")).toBe(false);
+    }
+  });
+});
