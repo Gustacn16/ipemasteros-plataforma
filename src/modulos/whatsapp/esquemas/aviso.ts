@@ -11,6 +11,11 @@ function dataValida(s: string): boolean {
   return new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 16) === s;
 }
 
+export const horarioLocalSaoPaulo = z
+  .string()
+  .regex(HORARIO_LOCAL, "Informe a data e a hora do envio.")
+  .refine((s) => dataValida(s), "Informe uma data válida.");
+
 export const esquemaAviso = z.object({
   id: z.string().min(1).max(40).optional(),
   texto: z
@@ -18,10 +23,7 @@ export const esquemaAviso = z.object({
     .trim()
     .min(1, "Escreva o texto do aviso.")
     .max(MAX_TEXTO_AVISO, `O texto pode ter no máximo ${MAX_TEXTO_AVISO} caracteres.`),
-  agendadoPara: z
-    .string()
-    .regex(HORARIO_LOCAL, "Informe a data e a hora do envio.")
-    .refine((s) => dataValida(s), "Informe uma data válida."),
+  agendadoPara: horarioLocalSaoPaulo,
   grupos: z
     .array(z.string().min(1).max(40))
     .min(1, "Escolha ao menos um grupo.")
