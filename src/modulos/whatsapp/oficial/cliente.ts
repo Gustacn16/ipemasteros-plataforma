@@ -1,0 +1,165 @@
+// Cliente da Cloud API do WhatsApp (Meta). Sem "server-only" para poder ser testado com
+// fetch falso. O token vai só no header, nunca na URL nem em mensagem de erro; o erro
+// original da Meta nunca é repassado, só uma mensagem em português.
+import type { ModeloOficial } from "@/generated/prisma/client";
+import { BASE_GRAPH, ErroMeta } from "@/lib/meta-graph";
+import { variaveisDoTexto, type BotaoModelo } from "./regras";
+
+export type ConfigOficial = { token: string; numeroId: string; wabaId: string };
+
+export function lerConfigOficial(env: Record<string, string | undefined> = process.env): ConfigOficial | null {
+  const token = env.WHATSAPP_OFICIAL_TOKEN;
+  const numeroId = env.WHATSAPP_OFICIAL_NUMERO_ID;
+  const wabaId = env.WHATSAPP_OFICIAL_WABA_ID;
+  if (!token || !numeroId || !wabaId) return null;
+  return { token, numeroId, wabaId };
+}
+
+export function traduzirErroOficial(codigo: number | undefined, _mensagem: string): string {
+  switch (codigo) {
+    case 190:
+      return "O token da Meta venceu ou foi revogado.";
+    case 10:
+    case 200:
+      return "O token não tem permissão para o WhatsApp.";
+    case 131026:
+      return "Este número não tem WhatsApp.";
+    case 131047:
+      return "Passou a janela de 24 h: só modelo aprovado.";
+    case 132001:
+      return "O modelo não existe ou não está aprovado.";
+    case 133010:
+      return "O número oficial ainda não foi registrado na Meta.";
+    case 131056:
+    case 80007:
+      return "Muitos envios seguidos; tente mais tarde.";
+    default:
+      return `A Meta recusou: código ${codigo ?? "desconhecido"}.`;
+  }
+}
+
+type RespostaMeta = { error?: { code?: number; message?: string } } & Record<string, unknown>;
+
+const ORIGEM_GRAPH = new URL(BASE_GRAPH).origin;
+
+export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch = fetch) {
+  async function pedir(url: string, init: RequestInit, autorizacao = `Bearer ${config.token}`): Promise<RespostaMeta> {
+    const completa = url.startsWith("https://") ? url : `${BASE_GRAPH}/${url}`;
+    let resposta: Response;
+    try {
+      resposta = await fetchFn(completa, {
+        cache: "no-store",
+        ...init,
+        headers: { ...(init.headers as Record<string, string> | undefined), Authorization: autorizacao },
+      });
+    } catch {
+      throw new ErroMeta("Não foi possível falar com a Meta.");
+    }
+    const corpo = (await resposta.json().catch(() => ({}))) as RespostaMeta;
+    if (!resposta.ok || corpo.error) {
+      const codigo = corpo.error?.code;
+      throw new ErroMeta(traduzirErroOficial(codigo, corpo.error?.message ?? `HTTP ${resposta.status}`), codigo);
+    }
+    return corpo;
+  }
+
+  const postJson = (caminho: string, corpo?: unknown) =>
+    pedir(caminho, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+
+  return {
+    async estadoNumero() {
+      const r = await pedir(`${config.numeroId}?fields=verified_name,display_phone_number,quality_rating,messaging_limit_tier`, {});
+      return {
+        nome: String(r.verified_name ?? ""),
+        telefone: String(r.display_phone_number ?? ""),
+        qualidade: String(r.quality_rating ?? ""),
+        limiteTier: typeof r.messaging_limit_tier === "string" ? r.messaging_limit_tier : null,
+      };
+    },
+
+    async enviarModelo(para: string, modelo: { nome: string; idioma: "pt_BR" }, componentes: unknown[]) {
+      const r = await postJson(`${config.numeroId}/messages`, {
+        messaging_product: "whatsapp",
+        to: para,
+        type: "template",
+        template: { name: modelo.nome, language: { code: modelo.idioma }, components: componentes },
+      });
+      const wamid = (r.messages as { id?: string }[] | undefined)?.[0]?.id;
+      if (!wamid) throw new ErroMeta("A Meta não confirmou o envio.");
+      return { wamid };
+    },
+
+    async criarModelo(corpoMeta: unknown) {
+      const r = await postJson(`${config.wabaId}/message_templates`, corpoMeta);
+      return { metaId: String(r.id ?? ""), situacao: String(r.status ?? "") };
+    },
+
+    async listarModelos() {
+      const saida: { metaId: string; nome: string; situacao: string; motivo: string | null }[] = [];
+      let proxima: string | undefined = `${config.wabaId}/message_templates?fields=id,name,status,rejected_reason&limit=100`;
+      while (proxima) {
+        const r: RespostaMeta = await pedir(proxima, {});
+        for (const t of (r.data as { id: string; name: string; status: string; rejected_reason?: string }[] | undefined) ?? []) {
+          const motivo = t.rejected_reason && t.rejected_reason !== "NONE" ? t.rejected_reason : null;
+          saida.push({ metaId: t.id, nome: t.name, situacao: t.status, motivo });
+        }
+        proxima = (r.paging as { next?: string } | undefined)?.next;
+        // O token vai no header de cada página: só segue endereços da própria Graph API.
+        if (proxima && (!URL.canParse(proxima) || new URL(proxima).origin !== ORIGEM_GRAPH)) {
+          throw new ErroMeta("A Meta respondeu com um endereço de página inesperado.");
+        }
+      }
+      return saida;
+    },
+
+    async subirExemplo(bytes: Uint8Array, tipo: string): Promise<string> {
+      const app = await pedir("app", {});
+      const sessao = await postJson(`${String(app.id)}/uploads?file_length=${bytes.byteLength}&file_type=${encodeURIComponent(tipo)}`);
+      const r = await pedir(
+        String(sessao.id),
+        { method: "POST", headers: { file_offset: "0" }, body: bytes as unknown as BodyInit },
+        `OAuth ${config.token}`,
+      );
+      if (typeof r.h !== "string" || !r.h) throw new ErroMeta("A Meta não aceitou o arquivo de exemplo.");
+      return r.h;
+    },
+
+    async inscreverApp(): Promise<void> {
+      await postJson(`${config.wabaId}/subscribed_apps`);
+    },
+  };
+}
+
+/** JSON de criação do modelo na Meta. */
+export function corpoModeloMeta(m: ModeloOficial & { midia: { handleExemplo: string | null } | null }): unknown {
+  const exemplos = m.exemplos as string[];
+  const componentes: Record<string, unknown>[] = [];
+  if (m.cabecalho === "texto" && m.cabecalhoTexto) {
+    const c: Record<string, unknown> = { type: "HEADER", format: "TEXT", text: m.cabecalhoTexto };
+    if (m.cabecalhoTexto.includes("{{1}}")) c.example = { header_text: [exemplos[0]] };
+    componentes.push(c);
+  } else if (m.cabecalho === "imagem" || m.cabecalho === "video") {
+    const c: Record<string, unknown> = { type: "HEADER", format: m.cabecalho === "imagem" ? "IMAGE" : "VIDEO" };
+    if (m.midia?.handleExemplo) c.example = { header_handle: [m.midia.handleExemplo] };
+    componentes.push(c);
+  }
+  const corpo: Record<string, unknown> = { type: "BODY", text: m.corpo };
+  const vars = variaveisDoTexto(m.corpo);
+  if (vars.length > 0) corpo.example = { body_text: [exemplos.slice(0, vars.length)] };
+  componentes.push(corpo);
+  if (m.rodape) componentes.push({ type: "FOOTER", text: m.rodape });
+  const botoes = m.botoes as BotaoModelo[];
+  if (botoes.length > 0) {
+    componentes.push({
+      type: "BUTTONS",
+      buttons: botoes.map((b) =>
+        b.tipo === "url" ? { type: "URL", text: b.texto, url: b.url } : { type: "QUICK_REPLY", text: b.texto },
+      ),
+    });
+  }
+  return { name: m.nome, language: "pt_BR", category: m.categoria === "marketing" ? "MARKETING" : "UTILITY", components: componentes };
+}
