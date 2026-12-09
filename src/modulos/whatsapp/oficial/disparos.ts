@@ -332,10 +332,8 @@ export async function cancelarDisparo(ator: UsuarioAtual, id: string): Promise<v
     if (s !== "rascunho" && s !== "aprovado" && s !== "enviando") {
       throw new ErroNegocio("Só é possível cancelar um disparo em rascunho, aprovado ou enviando.");
     }
-    const r = await tx.disparoOficial.updateMany({
-      where: { id, situacao: s },
-      data: { situacao: s === "enviando" ? "concluido" : "cancelado" },
-    });
+    // Mesmo em envio vira "cancelado" (não "concluido"): assim reenviarFalhas não reabre o que a pessoa parou.
+    const r = await tx.disparoOficial.updateMany({ where: { id, situacao: s }, data: { situacao: "cancelado" } });
     if (r.count === 0) throw new ErroNegocio(MSG_MUDOU);
     const parados = await tx.envioOficial.updateMany({ where: { disparoId: id, situacao: "pendente" }, data: { situacao: "cancelado" } });
     await registrarAuditoria(

@@ -359,12 +359,12 @@ describe("cancelarDisparo", () => {
     expect(banco.estado.envios.map((e) => e.situacao)).toEqual(["cancelado", "enviado"]);
     expect(banco.estado.auditorias[0]).toMatchObject({ acao: "whatsapp.oficial.disparo.cancelar", diff: { pessoas: 1 } });
   });
-  it("enviando: para os pendentes e conclui", async () => {
+  it("enviando: para os pendentes e fica cancelado (o que já saiu continua no relatório)", async () => {
     disparo({ situacao: "enviando" });
     envio("e1", "pendente");
     envio("e2", "enviado");
     await d.cancelarDisparo(gestor, "d1");
-    expect(banco.estado.disparos[0]!.situacao).toBe("concluido");
+    expect(banco.estado.disparos[0]!.situacao).toBe("cancelado");
     expect(banco.estado.envios.map((e) => e.situacao)).toEqual(["cancelado", "enviado"]);
   });
   it("concluído não cancela", async () => {
@@ -389,6 +389,18 @@ describe("reenviarFalhas", () => {
     expect(banco.estado.envios[1]).toMatchObject({ situacao: "falhou", tentativas: 1 });
     expect(banco.estado.disparos[0]!.situacao).toBe("aprovado");
     expect(banco.estado.auditorias[0]).toMatchObject({ acao: "whatsapp.oficial.disparo.reenviar", diff: { pessoas: 1 } });
+  });
+});
+
+describe("reenviarFalhas depois de cancelar", () => {
+  it("disparo cancelado durante o envio não é reaberto", async () => {
+    disparo({ situacao: "enviando" });
+    banco.estado.envios.push({ id: "e1", disparoId: "d1", contatoId: "k1", situacao: "pendente", custoMicroUsd: 0 });
+    await d.cancelarDisparo(gestor, "d1");
+    banco.estado.envios.push({ id: "e2", disparoId: "d1", contatoId: "k1", situacao: "falhou", erro: "x", tentativas: 1 });
+    await expect(d.reenviarFalhas(gestor, "d1")).rejects.toBeInstanceOf(ErroNegocio);
+    expect(banco.estado.disparos[0]!.situacao).toBe("cancelado");
+    expect(banco.estado.envios.find((e) => e.id === "e2")!.situacao).toBe("falhou");
   });
 });
 

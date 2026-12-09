@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
+import { LIMITE_PADRAO_MICRO_USD, MODELO_PADRAO } from "../servicos/configuracao";
 
 type Linha = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -15,6 +16,10 @@ const banco = vi.hoisted(() => {
     seq: 0,
     falharUpdateManyUmaVez: false,
     contatoCriadoPorOutro: false,
+    /** Roda antes do próximo updateMany de disparo (simula outra transação entre a leitura e a escrita). */
+    antesDeConcluir: null as null | (() => void),
+    /** wamids cujo status lança (simula falha do banco num item). */
+    statusQueFalham: [] as string[],
   };
   const casa = (l: Linha, where: Linha): boolean =>
     Object.entries(where).every(([k, v]) => {
@@ -26,7 +31,10 @@ const banco = vi.hoisted(() => {
     });
   const prisma = {
     envioOficial: {
-      findUnique: async ({ where }: { where: Linha }) => e.envios.find((x) => casa(x, where)) ?? null,
+      findUnique: async ({ where }: { where: Linha }) => {
+        if (where.wamid && e.statusQueFalham.includes(where.wamid)) throw new Error("banco fora");
+        return e.envios.find((x) => casa(x, where)) ?? null;
+      },
       findFirst: async ({ where }: { where: Linha }) =>
         [...e.envios].filter((x) => casa(x, where)).sort((a, b) => +(b.enviadoEm ?? 0) - +(a.enviadoEm ?? 0))[0] ?? null,
       update: async ({ where, data }: { where: Linha; data: Linha }) => {
@@ -88,7 +96,17 @@ const banco = vi.hoisted(() => {
       },
     },
     disparoOficial: {
-      findMany: async ({ where }: { where: Linha }) => e.disparos.filter((x) => casa(x, where)),
+      findMany: async ({ where }: { where: Linha }) => e.disparos.filter((x) => casa(x, where)).map((x) => ({ ...x })),
+      updateMany: async ({ where, data }: { where: Linha; data: Linha }) => {
+        e.antesDeConcluir?.();
+        e.antesDeConcluir = null;
+        const { envios, ...resto } = where;
+        const xs = e.disparos.filter(
+          (x) => casa(x, resto) && (!envios?.none || !e.envios.some((y) => y.disparoId === x.id && casa(y, envios.none))),
+        );
+        xs.forEach((x) => Object.assign(x, data));
+        return { count: xs.length };
+      },
       update: async ({ where, data }: { where: Linha; data: Linha }) => {
         const x = e.disparos.find((y) => y.id === where.id)!;
         Object.assign(x, data);
@@ -109,7 +127,7 @@ const banco = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: banco.prisma }));
 
-import { aplicarSituacaoModelo, assinaturaValida, processarWebhook, verificarAssinatura } from "./webhook";
+import { aplicarSituacaoModelo, assinaturaValida, ErroWebhook, processarWebhook, verificarAssinatura } from "./webhook";
 
 const agora = new Date("2026-12-10T15:00:00Z");
 
@@ -142,6 +160,8 @@ beforeEach(() => {
   e.seq = 0;
   e.falharUpdateManyUmaVez = false;
   e.contatoCriadoPorOutro = false;
+  e.antesDeConcluir = null;
+  e.statusQueFalham = [];
 });
 
 describe("assinaturas", () => {
@@ -291,11 +311,52 @@ describe("modelos", () => {
     expect(banco.e.envios[0].situacao).toBe("cancelado");
     expect(banco.e.disparos[0].situacao).toBe("concluido");
   });
+  it("disparo que ganhou um pendente entre a leitura e a escrita não é concluído", async () => {
+    banco.e.modelos[0].situacao = "aprovado";
+    banco.e.disparos.push({ id: "d1", modeloId: "mo1", situacao: "enviando" });
+    banco.e.envios.push({ id: "a", disparoId: "d1", situacao: "enviado", erro: null });
+    banco.e.antesDeConcluir = () => banco.e.envios.push({ id: "b", disparoId: "d1", situacao: "pendente", erro: null });
+    await aplicarSituacaoModelo("mo1", "pausado", null);
+    expect(banco.e.disparos[0].situacao).toBe("enviando");
+  });
+  it("disparo cancelado entre a leitura e a escrita não é sobrescrito", async () => {
+    banco.e.modelos[0].situacao = "aprovado";
+    banco.e.disparos.push({ id: "d1", modeloId: "mo1", situacao: "enviando" });
+    banco.e.antesDeConcluir = () => (banco.e.disparos[0].situacao = "cancelado");
+    await aplicarSituacaoModelo("mo1", "pausado", null);
+    expect(banco.e.disparos[0].situacao).toBe("cancelado");
+  });
+  it("modelo em rascunho (sendo corrigido) ignora o aviso da Meta", async () => {
+    Object.assign(banco.e.modelos[0], { situacao: "rascunho" });
+    const r = await processarWebhook(modeloStatus("META1", "REJECTED", "INVALID_FORMAT"), agora);
+    expect(r.modelos).toBe(0);
+    expect(banco.e.modelos[0]).toMatchObject({ situacao: "rascunho", motivo: null });
+  });
   it("aplicarSituacaoModelo para aprovado não cancela nada", async () => {
     banco.e.disparos.push({ id: "d1", modeloId: "mo1", situacao: "enviando" });
     banco.e.envios.push({ id: "a", disparoId: "d1", situacao: "pendente", erro: null });
     await aplicarSituacaoModelo("mo1", "aprovado", null);
     expect(banco.e.envios[0].situacao).toBe("pendente");
+  });
+});
+
+describe("falha num item", () => {
+  it("um status que lança não impede os outros, e no fim lança ErroWebhook", async () => {
+    banco.e.envios.push(
+      { id: "e1", wamid: "w1", situacao: "enviado", entregueEm: null },
+      { id: "e2", wamid: "w2", situacao: "enviado", entregueEm: null },
+    );
+    banco.e.statusQueFalham = ["w1"];
+    const corpo = {
+      entry: [
+        { changes: [{ field: "messages", value: { statuses: [{ id: "w1", status: "delivered" }] } }] },
+        { changes: [{ field: "messages", value: { statuses: [{ id: "w2", status: "delivered" }] } }] },
+      ],
+    };
+    const erro = await processarWebhook(corpo, agora).catch((e) => e);
+    expect(erro).toBeInstanceOf(ErroWebhook);
+    expect(erro.falhas).toBe(1);
+    expect(banco.e.envios[1].situacao).toBe("entregue");
   });
 });
 
@@ -307,5 +368,9 @@ describe("qualidade do número", () => {
       agora,
     );
     expect(banco.e.config!.estadoOficial).toMatchObject({ nome: "IPE", limiteTier: "TIER_1K" });
+  });
+  it("sem configuração cria com o modelo e o limite padrão", async () => {
+    await processarWebhook({ entry: [{ changes: [{ field: "phone_number_quality_update", value: { event: "FLAGGED" } }] }] }, agora);
+    expect(banco.e.config).toMatchObject({ modelo: MODELO_PADRAO, limiteMensalMicroUsd: LIMITE_PADRAO_MICRO_USD, estadoOficial: { qualidade: "RED" } });
   });
 });

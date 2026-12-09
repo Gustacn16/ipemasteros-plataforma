@@ -73,6 +73,9 @@ describe("validarModelo", () => {
 describe("limiteDoTier", () => {
   it("mapeia os tiers", () => {
     expect(limiteDoTier("TIER_1K")).toBe(1000);
+    expect(limiteDoTier("TIER_2K")).toBe(2000);
+    expect(limiteDoTier("TIER_10K")).toBe(10000);
+    expect(limiteDoTier("TIER_100K")).toBe(100000);
     expect(limiteDoTier(undefined)).toBe(250);
     expect(limiteDoTier("TIER_UNLIMITED")).toBe(100000);
   });

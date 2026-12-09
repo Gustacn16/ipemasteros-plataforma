@@ -94,6 +94,9 @@ vi.mock("./cliente", async (original) => ({
       if (banco.estado.erroCriar) throw banco.estado.erroCriar;
       return { metaId: "meta-1", situacao: "PENDING" };
     },
+    editarModelo: async (metaId: string, corpo: Linha) => {
+      banco.estado.chamadas.push(`editarModelo:${metaId}:${corpo.category}`);
+    },
     listarModelos: async () => banco.estado.meta,
   }),
 }));
@@ -175,6 +178,15 @@ describe("enviarParaAprovacao", () => {
     await expect(enviarParaAprovacao(gestor, id)).rejects.toThrow(new ErroNegocio("A Meta recusou: código 132000."));
     expect(banco.estado.modelos[0].situacao).toBe("rascunho");
   });
+  it("recusado, corrigido e reenviado → edita o modelo da Meta em vez de criar outro", async () => {
+    const { id } = await salvarModelo(gestor, valido);
+    Object.assign(banco.estado.modelos[0], { situacao: "recusado", metaId: "meta-1", enviadoParaAprovacaoEm: new Date(), motivo: "INVALID_FORMAT" });
+    await salvarModelo(gestor, { ...valido, id, corpo: "Oi, {{1}}!" });
+    expect(banco.estado.modelos[0]).toMatchObject({ situacao: "rascunho", metaId: "meta-1" });
+    await enviarParaAprovacao(gestor, id);
+    expect(banco.estado.chamadas).toEqual(["editarModelo:meta-1:UTILITY"]);
+    expect(banco.estado.modelos[0]).toMatchObject({ situacao: "em_analise", metaId: "meta-1", motivo: null });
+  });
   it("exige rascunho", async () => {
     const { id } = await salvarModelo(gestor, valido);
     banco.estado.modelos[0].situacao = "aprovado";
@@ -196,6 +208,13 @@ describe("sincronizarModelos", () => {
     expect(await sincronizarModelos(agora)).toEqual({ atualizados: 1 });
     expect(banco.estado.modelos.find((m) => m.id === id)?.situacao).toBe("aprovado");
     expect(banco.estado.config?.modelosSincronizadosEm).toEqual(agora);
+  });
+  it("recusado sendo corrigido (rascunho com metaId) não volta a recusado", async () => {
+    await salvarModelo(gestor, valido);
+    Object.assign(banco.estado.modelos[0], { situacao: "rascunho", metaId: "meta-1", enviadoParaAprovacaoEm: new Date() });
+    banco.estado.meta = [{ metaId: "meta-1", nome: "meu_modelo", situacao: "REJECTED", motivo: "INVALID_FORMAT" }];
+    expect(await sincronizarModelos(new Date())).toEqual({ atualizados: 0 });
+    expect(banco.estado.modelos[0]).toMatchObject({ situacao: "rascunho", motivo: null });
   });
   it("rascunho nunca enviado com o mesmo nome de um modelo da Meta continua rascunho", async () => {
     await salvarModelo(gestor, valido);

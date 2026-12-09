@@ -182,7 +182,14 @@ export async function enviarParaAprovacao(ator: UsuarioAtual, id: string): Promi
       await prisma.midiaOficial.update({ where: { id: modelo.midia.id }, data: { handleExemplo: handle } });
     }
     const midia = modelo.midia ? { ...modelo.midia, handleExemplo: handle ?? modelo.midia.handleExemplo } : null;
-    resposta = await cliente.criarModelo(corpoModeloMeta({ ...modelo, midia }));
+    const corpoMeta = corpoModeloMeta({ ...modelo, midia });
+    if (modelo.metaId) {
+      // Já existe na Meta (recusado e corrigido): a Meta recusa criar outro com o mesmo nome, então edita.
+      await cliente.editarModelo(modelo.metaId, corpoMeta);
+      resposta = { metaId: modelo.metaId, situacao: "PENDING" };
+    } else {
+      resposta = await cliente.criarModelo(corpoMeta);
+    }
   } catch (e) {
     if (e instanceof ErroMeta) throw new ErroNegocio(e.message);
     throw e;
@@ -220,7 +227,8 @@ export async function sincronizarModelos(agora: Date): Promise<{ atualizados: nu
       await prisma.modeloOficial.update({ where: { id: local.id }, data: { metaId: r.metaId } });
       mudou = true;
     }
-    if (situacao && situacao !== local.situacao) {
+    // Em rascunho o modelo está sendo corrigido aqui: a situação antiga da Meta não desfaz a edição.
+    if (situacao && situacao !== local.situacao && local.situacao !== "rascunho") {
       await aplicarSituacaoModelo(local.id, situacao, situacao === "recusado" ? (r.motivo?.slice(0, 255) ?? null) : null);
       mudou = true;
     }

@@ -172,10 +172,11 @@ async function enviarPendentes(agora: Date, vaga: number, cliente: ClienteOficia
 async function concluirDisparos(): Promise<void> {
   const disparos = await prisma.disparoOficial.findMany({ where: { situacao: "enviando" }, select: { id: true } });
   for (const d of disparos) {
-    const abertos = await prisma.envioOficial.count({ where: { disparoId: d.id, situacao: { in: ["pendente", "enviando"] } } });
-    if (abertos === 0) {
-      await prisma.disparoOficial.updateMany({ where: { id: d.id, situacao: "enviando" }, data: { situacao: "concluido" } });
-    }
+    // Atômico: conclui só se ainda está "enviando" e sem nada pendente ou em envio (um reenvio ou cancelamento no meio vence).
+    await prisma.disparoOficial.updateMany({
+      where: { id: d.id, situacao: "enviando", envios: { none: { situacao: { in: ["pendente", "enviando"] } } } },
+      data: { situacao: "concluido" },
+    });
   }
 }
 
@@ -206,6 +207,8 @@ export async function sincronizarOficialSeVencido(agora: Date, deps?: DepsOficia
     await sincronizarModelos(agora);
   } catch (e) {
     console.error("[whatsapp-oficial] falha ao sincronizar os modelos:", descreverErro(e));
+    await atualizarEstadoOficial(agora, deps);
+    return { sincronizou: false };
   }
   await atualizarEstadoOficial(agora, deps);
   return { sincronizou: true };

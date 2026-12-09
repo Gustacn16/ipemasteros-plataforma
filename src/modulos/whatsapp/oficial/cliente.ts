@@ -41,6 +41,8 @@ export function traduzirErroOficial(codigo: number | undefined, _mensagem: strin
 type RespostaMeta = { error?: { code?: number; message?: string } } & Record<string, unknown>;
 
 const ORIGEM_GRAPH = new URL(BASE_GRAPH).origin;
+/** Tempo máximo de cada chamada à Meta; ao estourar, cai em "Não foi possível falar com a Meta.". */
+export const TEMPO_LIMITE_MS = 30_000;
 
 export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch = fetch) {
   async function pedir(url: string, init: RequestInit, autorizacao = `Bearer ${config.token}`): Promise<RespostaMeta> {
@@ -55,6 +57,7 @@ export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch
       resposta = await fetchFn(completa, {
         cache: "no-store",
         ...init,
+        signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
         headers: { ...(init.headers as Record<string, string> | undefined), Authorization: autorizacao },
       });
     } catch {
@@ -101,6 +104,12 @@ export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch
     async criarModelo(corpoMeta: unknown) {
       const r = await postJson(`${config.wabaId}/message_templates`, corpoMeta);
       return { metaId: String(r.id ?? ""), situacao: String(r.status ?? "") };
+    },
+
+    /** Edita um modelo já criado na Meta (ex.: recusado e corrigido). Nome e idioma não mudam na edição. */
+    async editarModelo(metaId: string, corpoMeta: unknown) {
+      const { category, components } = corpoMeta as { category?: unknown; components?: unknown };
+      await postJson(encodeURIComponent(metaId), { category, components });
     },
 
     async listarModelos() {

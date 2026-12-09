@@ -2543,7 +2543,7 @@ model DisparoOficial {
   titulo                String                 @db.VarChar(120)
   modeloId              String                 @map("modelo_id")
   publico               Json
-  /// { [n]: { tipo: "fixo"; valor } | { tipo: "campo"; campo } }
+  /// { [n]: { campo: CampoVariavel } | { fixo: string } }
   variaveis             Json
   agendadoPara          DateTime               @map("agendado_para")
   situacao              SituacaoDisparoOficial @default(rascunho)

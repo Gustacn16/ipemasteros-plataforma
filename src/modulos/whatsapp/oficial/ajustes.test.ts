@@ -63,6 +63,15 @@ describe("salvarAjustesOficial", () => {
     expect(m.upsert).not.toHaveBeenCalled();
   });
 
+  it("texto vazio e zero são recusados (preço e limite)", async () => {
+    await expect(salvarAjustesOficial(gestor, { ...OK, precoUtilidadeUsd: "" })).rejects.toBeInstanceOf(ErroNegocio);
+    await expect(salvarAjustesOficial(gestor, { ...OK, limiteUsd: "  " })).rejects.toBeInstanceOf(ErroNegocio);
+    await expect(salvarAjustesOficial(gestor, { ...OK, precoMarketingUsd: "0" })).rejects.toBeInstanceOf(ErroNegocio);
+    await expect(salvarAjustesOficial(gestor, { ...OK, precoUtilidadeUsd: 0 })).rejects.toBeInstanceOf(ErroNegocio);
+    await expect(salvarAjustesOficial(gestor, { ...OK, limiteUsd: "0" })).rejects.toBeInstanceOf(ErroNegocio);
+    await expect(salvarAjustesOficial(gestor, { ...OK, limiteUsd: "0,0" })).rejects.toBeInstanceOf(ErroNegocio);
+  });
+
   it("comercial não pode", async () => {
     await expect(salvarAjustesOficial(comercial, OK)).rejects.toBeInstanceOf(ErroPermissao);
   });

@@ -10,6 +10,8 @@ const banco = vi.hoisted(() => {
     envios: [] as L[],
     config: null as L | null,
     chamadasPrisma: 0,
+    /** Roda antes do próximo updateMany de disparo (outra transação entre a leitura e a escrita). */
+    antesDeConcluir: null as null | (() => void),
   };
   const pausa = () => new Promise((r) => setTimeout(r, 0));
   const casa = (v: unknown, cond: unknown): boolean => {
@@ -25,6 +27,11 @@ const banco = vi.hoisted(() => {
   const onde = (linhas: L[], where: L = {}) =>
     linhas.filter((l) =>
       Object.entries(where).every(([k, c]) => {
+        if (k === "envios") {
+          // relação inversa do disparo: só `none`
+          const nenhum = (c as L).none as L;
+          return !estado.envios.some((e) => e.disparoId === l.id && Object.entries(nenhum).every(([k2, c2]) => casa(e[k2], c2)));
+        }
         if (k === "disparo") {
           const d = estado.disparos.find((x) => x.id === l.disparoId);
           return !!d && Object.entries(c as L).every(([k2, c2]) => casa(d[k2], c2));
@@ -73,6 +80,11 @@ const banco = vi.hoisted(() => {
     disparoOficial: {
       updateMany: async ({ where, data }: { where: L; data: L }) => {
         conta(0);
+        if (where.envios) {
+          const antes = estado.antesDeConcluir;
+          estado.antesDeConcluir = null;
+          antes?.();
+        }
         const alvo = onde(estado.disparos, where);
         for (const d of alvo) Object.assign(d, data);
         return { count: alvo.length };
@@ -144,6 +156,7 @@ beforeEach(() => {
   banco.estado.envios = [];
   banco.estado.config = { id: "unica", precoUtilidadeMicroUsd: 6800, precoMarketingMicroUsd: 62500, estadoOficial: null, modelosSincronizadosEm: null };
   banco.estado.chamadasPrisma = 0;
+  banco.estado.antesDeConcluir = null;
   delete process.env.WHATSAPP_OFICIAL_TOKEN;
   delete process.env.WHATSAPP_OFICIAL_NUMERO_ID;
   delete process.env.WHATSAPP_OFICIAL_WABA_ID;
@@ -325,6 +338,25 @@ describe("enviarLoteOficial", () => {
   });
 });
 
+describe("conclusão atômica do disparo", () => {
+  it("disparo que ganha um pendente entre a leitura e a escrita não é concluído", async () => {
+    semear(1);
+    const { cliente } = clienteFalso();
+    banco.estado.antesDeConcluir = () =>
+      banco.estado.envios.push({ id: "e9", disparoId: "d1", contatoId: "c1", parametros: [], situacao: "pendente", atualizadoEm: new Date() });
+    await enviarLoteOficial(AS_10H_SP, { cliente, config: CONFIG });
+    expect(banco.estado.disparos[0]!.situacao).toBe("enviando");
+  });
+
+  it("disparo cancelado entre a leitura e a escrita não é sobrescrito", async () => {
+    semear(1);
+    const { cliente } = clienteFalso();
+    banco.estado.antesDeConcluir = () => (banco.estado.disparos[0]!.situacao = "cancelado");
+    await enviarLoteOficial(AS_10H_SP, { cliente, config: CONFIG });
+    expect(banco.estado.disparos[0]!.situacao).toBe("cancelado");
+  });
+});
+
 describe("atualizarEstadoOficial", () => {
   it("grava o estado do número com lidoEm", async () => {
     const { cliente } = clienteFalso();
@@ -378,6 +410,7 @@ describe("sincronizarOficialSeVencido", () => {
     sincronizarModelos.mockRejectedValueOnce(new Error("x"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { cliente } = clienteFalso();
-    await expect(sincronizarOficialSeVencido(AS_10H_SP, { cliente })).resolves.toEqual({ sincronizou: true });
+    await expect(sincronizarOficialSeVencido(AS_10H_SP, { cliente })).resolves.toEqual({ sincronizou: false });
+    expect(banco.estado.config!.estadoOficial).toMatchObject({ limiteTier: "TIER_1K" });
   });
 });

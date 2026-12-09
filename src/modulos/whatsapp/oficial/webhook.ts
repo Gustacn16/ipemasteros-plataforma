@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma, type SituacaoEnvioOficial, type SituacaoModeloOficial } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { LIMITE_PADRAO_MICRO_USD, MODELO_PADRAO } from "../servicos/configuracao";
 import { traduzirErroOficial } from "./cliente";
 import { ehDescadastro, proximaSituacao, situacaoDaMeta, telefoneOficial } from "./regras";
 
@@ -126,8 +127,11 @@ export async function aplicarSituacaoModelo(modeloId: string, situacao: Situacao
   });
   for (const d of disparos) {
     if (d.situacao !== "enviando" && d.situacao !== "aprovado") continue;
-    const abertos = await prisma.envioOficial.count({ where: { disparoId: d.id, situacao: { in: ["pendente", "enviando"] } } });
-    if (abertos === 0) await prisma.disparoOficial.update({ where: { id: d.id }, data: { situacao: "concluido" } });
+    // Atômico: só conclui se a situação lida não mudou (cancelado, reenviado…) e não há nada aberto.
+    await prisma.disparoOficial.updateMany({
+      where: { id: d.id, situacao: d.situacao, envios: { none: { situacao: { in: ["pendente", "enviando"] } } } },
+      data: { situacao: "concluido" },
+    });
   }
 }
 
@@ -135,7 +139,8 @@ async function processarModelo(v: Obj): Promise<boolean> {
   const situacao = situacaoDaMeta(String(v.event ?? ""));
   if (!situacao || v.message_template_id == null) return false;
   const modelo = await prisma.modeloOficial.findUnique({ where: { metaId: String(v.message_template_id) } });
-  if (!modelo) return false;
+  // Em rascunho o modelo está sendo corrigido aqui: o aviso antigo da Meta não pode desfazer a edição.
+  if (!modelo || modelo.situacao === "rascunho") return false;
   const motivo = situacao === "recusado" && v.reason ? String(v.reason).slice(0, 255) : null;
   await aplicarSituacaoModelo(modelo.id, situacao, motivo);
   return true;
@@ -149,33 +154,63 @@ async function processarQualidade(v: Obj): Promise<void> {
   if (v.current_limit) estado.limiteTier = String(v.current_limit);
   await prisma.configuracaoWhatsapp.upsert({
     where: { id: "unica" },
-    create: { id: "unica", modelo: "claude-opus-5-5", limiteMensalMicroUsd: 80_000_000, estadoOficial: estado },
+    create: { id: "unica", modelo: MODELO_PADRAO, limiteMensalMicroUsd: LIMITE_PADRAO_MICRO_USD, estadoOficial: estado },
     update: { estadoOficial: estado },
   });
 }
 
+/** Erro de um ou mais itens do webhook. Os demais itens foram processados; a rota responde 500 para a Meta reentregar. */
+export class ErroWebhook extends Error {
+  constructor(
+    readonly falhas: number,
+    readonly primeiro: unknown,
+  ) {
+    super(`${falhas} item(ns) do webhook falharam.`, { cause: primeiro });
+    this.name = "ErroWebhook";
+  }
+}
+
+/**
+ * Processa cada status, mensagem e mudança de forma independente: um item que falha não impede os outros.
+ * No fim, se algum falhou, lança `ErroWebhook` (os handlers são idempotentes, então a reentrega é segura).
+ */
 export async function processarWebhook(
   corpo: unknown,
   agora: Date,
 ): Promise<{ status: number; respostas: number; modelos: number; descadastros: number }> {
   const r = { status: 200, respostas: 0, modelos: 0, descadastros: 0 };
+  let falhas = 0;
+  let primeiro: unknown;
+  const tentar = async (fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      if (falhas === 0) primeiro = e;
+      falhas++;
+    }
+  };
   const entradas: Obj[] = Array.isArray((corpo as Obj)?.entry) ? (corpo as Obj).entry : [];
   for (const entrada of entradas) {
     for (const mudanca of Array.isArray(entrada?.changes) ? entrada.changes : []) {
       const v: Obj = mudanca?.value ?? {};
-      if (mudanca.field === "messages") {
-        for (const s of Array.isArray(v.statuses) ? v.statuses : []) await processarStatus(s, agora);
+      if (mudanca?.field === "messages") {
+        for (const s of Array.isArray(v.statuses) ? v.statuses : []) await tentar(() => processarStatus(s, agora));
         for (const m of Array.isArray(v.messages) ? v.messages : []) {
-          const res = await processarMensagem(m, Array.isArray(v.contacts) ? v.contacts : [], agora);
-          if (res.gravada) r.respostas++;
-          if (res.descadastrou) r.descadastros++;
+          await tentar(async () => {
+            const res = await processarMensagem(m, Array.isArray(v.contacts) ? v.contacts : [], agora);
+            if (res.gravada) r.respostas++;
+            if (res.descadastrou) r.descadastros++;
+          });
         }
-      } else if (mudanca.field === "message_template_status_update") {
-        if (await processarModelo(v)) r.modelos++;
-      } else if (mudanca.field === "phone_number_quality_update") {
-        await processarQualidade(v);
+      } else if (mudanca?.field === "message_template_status_update") {
+        await tentar(async () => {
+          if (await processarModelo(v)) r.modelos++;
+        });
+      } else if (mudanca?.field === "phone_number_quality_update") {
+        await tentar(() => processarQualidade(v));
       }
     }
   }
+  if (falhas > 0) throw new ErroWebhook(falhas, primeiro);
   return r;
 }

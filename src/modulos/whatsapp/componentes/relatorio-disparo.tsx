@@ -14,7 +14,7 @@ const ROTULO_ENVIO: Record<SituacaoEnvioOficial, string> = {
   cancelado: "Cancelado",
 };
 
-/** Números grandes, botão de reenviar (se houver falhas) e tabela por pessoa. */
+/** Números grandes, botão de reenviar (se houver falhas e o disparo não foi cancelado) e tabela por pessoa. */
 export function RelatorioDoDisparo({ relatorio }: { relatorio: RelatorioDisparo }) {
   const c = relatorio.contagens;
   const grandes: [string, number][] = [
@@ -38,7 +38,7 @@ export function RelatorioDoDisparo({ relatorio }: { relatorio: RelatorioDisparo 
           </Card>
         ))}
       </div>
-      {c.falhas > 0 && (
+      {c.falhas > 0 && relatorio.situacao !== "cancelado" && (
         <div>
           <ReenviarFalhas id={relatorio.id} falhas={c.falhas} />
         </div>

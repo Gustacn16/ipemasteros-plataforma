@@ -47,17 +47,21 @@ export async function obterAjustesOficial(ator: UsuarioAtual) {
   };
 }
 
-/** Aceita número ou texto com vírgula ("0,0068"). */
+/** Aceita número ou texto com vírgula ("0,0068"). Vazio não vale 0: é recusado. Precisa ser > 0 (ao menos 1 micro-US$). */
 const usd = (max: number, rotulo: string) =>
   z
     .union([z.number(), z.string()])
-    .transform((v) => (typeof v === "number" ? v : Number(v.trim().replace(",", "."))))
+    .transform((v) => {
+      if (typeof v === "number") return v;
+      const t = v.trim();
+      return t === "" ? Number.NaN : Number(t.replace(",", "."));
+    })
     .pipe(
       z
         .number({ error: `${rotulo}: informe um número.` })
         .finite(`${rotulo}: informe um número.`)
-        .min(0, `${rotulo}: entre US$ 0 e US$ ${max}.`)
-        .max(max, `${rotulo}: entre US$ 0 e US$ ${max}.`),
+        .min(0.000001, `${rotulo}: maior que US$ 0 e até US$ ${max}.`)
+        .max(max, `${rotulo}: maior que US$ 0 e até US$ ${max}.`),
     );
 
 const esquemaAjustes = z.object({

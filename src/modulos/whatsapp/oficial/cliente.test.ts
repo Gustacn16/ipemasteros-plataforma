@@ -51,6 +51,49 @@ describe("enviarModelo", () => {
   });
 });
 
+describe("tempo limite", () => {
+  it("toda chamada leva um signal de 30 s", async () => {
+    const espiao = vi.spyOn(AbortSignal, "timeout");
+    const f = vi.fn(async () => json({ messages: [{ id: "wamid.X" }] }));
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    await c.enviarModelo("55", { nome: "a", idioma: "pt_BR" }, []);
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(espiao).toHaveBeenCalledWith(30_000);
+    espiao.mockRestore();
+  });
+  it("fetch que só termina quando abortado vira ErroMeta", async () => {
+    const controle = new AbortController();
+    const espiao = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controle.signal);
+    const f = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_, rejeitar) => init.signal!.addEventListener("abort", () => rejeitar(new DOMException("timeout", "TimeoutError")))),
+    );
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    const p = c.estadoNumero();
+    controle.abort();
+    await expect(p).rejects.toThrow("Não foi possível falar com a Meta.");
+    espiao.mockRestore();
+  });
+});
+
+describe("editarModelo", () => {
+  it("faz POST em /{metaId} só com categoria e componentes", async () => {
+    const f = vi.fn(async () => json({ success: true }));
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    await c.editarModelo("META9", { name: "aviso", language: "pt_BR", category: "UTILITY", components: [{ type: "BODY", text: "Oi" }] });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${BASE_GRAPH}/META9`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ category: "UTILITY", components: [{ type: "BODY", text: "Oi" }] });
+  });
+  it("erro da Meta vira ErroMeta", async () => {
+    const f = vi.fn(async () => json({ error: { code: 100, message: "x" } }, 400));
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    await expect(c.editarModelo("META9", { category: "UTILITY", components: [] })).rejects.toBeInstanceOf(ErroMeta);
+  });
+});
+
 describe("estadoNumero, criarModelo, inscreverApp", () => {
   it("lê o estado do número", async () => {
     const f = vi.fn(async () =>

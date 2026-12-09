@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { descreverErro } from "@/modulos/nexu/servicos/descrever-erro";
-import { assinaturaValida, processarWebhook, verificarAssinatura } from "@/modulos/whatsapp/oficial/webhook";
+import { assinaturaValida, ErroWebhook, processarWebhook, verificarAssinatura } from "@/modulos/whatsapp/oficial/webhook";
 
 // Webhook da API oficial do WhatsApp (Meta).
 export const dynamic = "force-dynamic";
@@ -25,8 +25,10 @@ export async function POST(request: Request) {
   try {
     await processarWebhook(corpo, new Date());
   } catch (e) {
-    // 200 mesmo assim: a Meta repetiria a entrega sem fim. Log sem telefone nem texto.
-    console.error("[whatsapp-oficial] falha no webhook:", descreverErro(e));
+    // 500 para a Meta reentregar (os handlers são idempotentes). Log só com nome e códigos: sem telefone nem texto.
+    const resumo = e instanceof ErroWebhook ? `${e.falhas} item(ns): ${descreverErro(e.primeiro)}` : descreverErro(e);
+    console.error("[whatsapp-oficial] falha no webhook:", resumo);
+    return NextResponse.json({ ok: false }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
 }
