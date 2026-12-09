@@ -96,6 +96,12 @@ const banco = vi.hoisted(() => {
           contato: estado.contatos.find((c) => c.id === e.contatoId),
           respostas: estado.respostas.filter((r) => r.envioId === e.id),
         })),
+      count: async ({ where }: { where: { situacao: { in: string[] }; disparo: { situacao: { in: string[] }; modelo: { categoria: string } } } }) =>
+        estado.envios.filter((e) => {
+          const dp = estado.disparos.find((x) => x.id === e.disparoId);
+          const m = dp && estado.modelos.find((x) => x.id === dp.modeloId);
+          return where.situacao.in.includes(e.situacao) && !!dp && where.disparo.situacao.in.includes(dp.situacao) && m?.categoria === where.disparo.modelo.categoria;
+        }).length,
       groupBy: async () => {
         const mapa = new Map<string, L>();
         for (const e of estado.envios) {
@@ -236,7 +242,7 @@ describe("previaDisparo", () => {
     banco.estado.contatos.push({ id: "z", telefone: "5511999999999", nome: "x", origem: "manual", alunoId: null, descadastradoEm: null });
     banco.estado.envios.push({ id: "ex", disparoId: "dx", contatoId: "z", situacao: "enviado", custoMicroUsd: 6800, enviadoEm: new Date() });
     const p = await d.previaDisparo(gestor, { modeloId: "mod1", publico: { tipo: "turma", turmaId: "t1" } });
-    expect(p).toMatchObject({ pessoas: 2, custoEstimadoMicroUsd: 13600, gastoDoMesMicroUsd: 6800, limiteMicroUsd: 50_000_000 });
+    expect(p).toMatchObject({ pessoas: 2, custoEstimadoMicroUsd: 13600, gastoDoMesMicroUsd: 6800, comprometidoMicroUsd: 0, limiteMicroUsd: 50_000_000 });
   });
 });
 
@@ -305,6 +311,19 @@ describe("aprovarDisparo", () => {
     expect(erro.message).toContain("US$ 0,01 de US$ 0,01");
   });
 
+  it("dois disparos que cabem sozinhos mas não juntos: o segundo é recusado", async () => {
+    aluno("a1", "Ana", "62991234567");
+    aluno("a2", "Bia", "62981112222");
+    banco.estado.config = { precoUtilidadeMicroUsd: 6800, precoMarketingMicroUsd: 62500, limiteOficialMicroUsd: 20_000 };
+    disparo({ id: "d1" });
+    disparo({ id: "d2" });
+    await d.aprovarDisparo(gestor, "d1"); // 13.600 comprometidos
+    const erro = await d.aprovarDisparo(gestor, "d2").catch((e) => e);
+    expect(erro).toBeInstanceOf(ErroNegocio);
+    expect(erro.message).toContain("limite do mês");
+    expect(banco.estado.disparos[1]!.situacao).toBe("rascunho");
+  });
+
   it("sem pessoas, ou agendado no passado, é recusado", async () => {
     disparo();
     await expect(d.aprovarDisparo(gestor, "d1")).rejects.toThrow(/ninguém|pessoa/i);
@@ -370,6 +389,20 @@ describe("reenviarFalhas", () => {
     expect(banco.estado.envios[1]).toMatchObject({ situacao: "falhou", tentativas: 1 });
     expect(banco.estado.disparos[0]!.situacao).toBe("aprovado");
     expect(banco.estado.auditorias[0]).toMatchObject({ acao: "whatsapp.oficial.disparo.reenviar", diff: { pessoas: 1 } });
+  });
+});
+
+describe("reenviarFalhas e o limite", () => {
+  it("recusa devolver à fila o que passa do limite do mês", async () => {
+    disparo({ situacao: "concluido" });
+    banco.estado.config = { precoUtilidadeMicroUsd: 6800, precoMarketingMicroUsd: 62500, limiteOficialMicroUsd: 10_000 };
+    banco.estado.contatos.push({ id: "k1", telefone: "5562991234567", nome: "A", descadastradoEm: null }, { id: "k2", telefone: "5562981112222", nome: "B", descadastradoEm: null });
+    banco.estado.envios.push(
+      { id: "e1", disparoId: "d1", contatoId: "k1", situacao: "falhou", tentativas: 1 },
+      { id: "e2", disparoId: "d1", contatoId: "k2", situacao: "falhou", tentativas: 1 },
+    );
+    await expect(d.reenviarFalhas(gestor, "d1")).rejects.toThrow("limite do mês");
+    expect(banco.estado.envios.every((e) => e.situacao === "falhou")).toBe(true);
   });
 });
 

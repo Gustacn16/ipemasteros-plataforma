@@ -18,8 +18,8 @@ function emLotes<T>(itens: T[]): T[][] {
  */
 export async function sincronizarContatos(): Promise<{ criados: number; atualizados: number }> {
   const [alunos, vendas] = await Promise.all([
-    prisma.aluno.findMany({ where: { telefone: { not: null } }, select: { id: true, nome: true, telefone: true } }),
-    prisma.venda.findMany({ where: { excluidoEm: null, whatsappCliente: { not: null } }, select: { nomeCliente: true, whatsappCliente: true } }),
+    prisma.aluno.findMany({ where: { telefone: { not: null } }, select: { id: true, nome: true, telefone: true }, orderBy: [{ criadoEm: "asc" }, { id: "asc" }] }),
+    prisma.venda.findMany({ where: { excluidoEm: null, whatsappCliente: { not: null } }, select: { nomeCliente: true, whatsappCliente: true }, orderBy: [{ criadoEm: "asc" }, { id: "asc" }] }),
   ]);
 
   const candidatos = new Map<string, Candidato>();

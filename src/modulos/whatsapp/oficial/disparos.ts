@@ -161,6 +161,31 @@ export async function gastoDoMes(agora: Date): Promise<number> {
   return r._sum.custoMicroUsd ?? 0;
 }
 
+/**
+ * Custo ainda não gasto de envios que já estão na fila (pendente ou enviando) de disparos aprovados ou em envio,
+ * ao preço atual de cada categoria. O limite do mês precisa reservar isso.
+ */
+export async function comprometidoMicroUsd(): Promise<number> {
+  const { precos } = await precosELimite();
+  const onde = (categoria: CategoriaModeloOficial) => ({
+    situacao: { in: ["pendente", "enviando"] as SituacaoEnvioOficial[] },
+    disparo: { situacao: { in: ["aprovado", "enviando"] as SituacaoDisparoOficial[] }, modelo: { categoria } },
+  });
+  const [utilidade, marketing] = await Promise.all([
+    prisma.envioOficial.count({ where: onde("utilidade") }),
+    prisma.envioOficial.count({ where: onde("marketing") }),
+  ]);
+  return utilidade * precos.utilidade + marketing * precos.marketing;
+}
+
+async function exigirSaldo(custo: number, agora: Date): Promise<void> {
+  const { limite } = await precosELimite();
+  const total = custo + (await gastoDoMes(agora)) + (await comprometidoMicroUsd());
+  if (total > limite) {
+    throw new ErroNegocio(`O custo estimado passa do limite do mês (US$ ${dolares(total)} de US$ ${dolares(limite)}).`);
+  }
+}
+
 function dolares(microUsd: number): string {
   return (microUsd / 1_000_000).toFixed(2).replace(".", ",");
 }
@@ -180,10 +205,17 @@ const esquemaPublico = z.discriminatedUnion("tipo", [
 export async function previaDisparo(
   ator: UsuarioAtual,
   dados: { modeloId: string; publico: Publico },
-): Promise<{ pessoas: number; fora: ForaDoPublico; custoEstimadoMicroUsd: number; gastoDoMesMicroUsd: number; limiteMicroUsd: number }> {
+): Promise<{
+  pessoas: number;
+  fora: ForaDoPublico;
+  custoEstimadoMicroUsd: number;
+  gastoDoMesMicroUsd: number;
+  comprometidoMicroUsd: number;
+  limiteMicroUsd: number;
+}> {
   exigir(ator);
-  const publico = esquemaPublico.parse(dados.publico);
-  const modelo = await modeloDoDisparo(dados.modeloId);
+  const { modeloId, publico } = z.object({ modeloId: z.string().min(1).max(40), publico: esquemaPublico }).parse(dados);
+  const modelo = await modeloDoDisparo(modeloId);
   const { pessoas, fora } = await resolverPublico(publico, modelo.categoria);
   const { precos, limite } = await precosELimite();
   return {
@@ -191,6 +223,7 @@ export async function previaDisparo(
     fora,
     custoEstimadoMicroUsd: custoEstimado(pessoas.length, modelo.categoria, precos),
     gastoDoMesMicroUsd: await gastoDoMes(new Date()),
+    comprometidoMicroUsd: await comprometidoMicroUsd(),
     limiteMicroUsd: limite,
   };
 }
@@ -268,12 +301,9 @@ export async function aprovarDisparo(ator: UsuarioAtual, id: string): Promise<vo
   const { pessoas } = await resolverPublico(publico, modelo.categoria);
   if (pessoas.length === 0) throw new ErroNegocio("Nenhuma pessoa pode receber este disparo.");
 
-  const { precos, limite } = await precosELimite();
+  const { precos } = await precosELimite();
   const custo = custoEstimado(pessoas.length, modelo.categoria, precos);
-  const gasto = await gastoDoMes(agora);
-  if (custo + gasto > limite) {
-    throw new ErroNegocio(`O custo estimado passa do limite do mês (US$ ${dolares(custo + gasto)} de US$ ${dolares(limite)}).`);
-  }
+  await exigirSaldo(custo, agora);
 
   await prisma.$transaction(async (tx) => {
     const r = await tx.disparoOficial.updateMany({
@@ -318,7 +348,7 @@ export async function cancelarDisparo(ator: UsuarioAtual, id: string): Promise<v
 export async function reenviarFalhas(ator: UsuarioAtual, id: string): Promise<number> {
   exigir(ator);
   return prisma.$transaction(async (tx) => {
-    const disparo = await tx.disparoOficial.findUnique({ where: { id }, select: { id: true, situacao: true } });
+    const disparo = await tx.disparoOficial.findUnique({ where: { id }, select: { id: true, situacao: true, modeloId: true } });
     if (!disparo) throw new ErroNegocio("Disparo não encontrado.");
     if (disparo.situacao !== "aprovado" && disparo.situacao !== "enviando" && disparo.situacao !== "concluido") {
       throw new ErroNegocio("Só é possível reenviar as falhas de um disparo já aprovado.");
@@ -329,6 +359,9 @@ export async function reenviarFalhas(ator: UsuarioAtual, id: string): Promise<nu
     });
     const ids = falhas.filter((f) => !f.contato.descadastradoEm).map((f) => f.id);
     if (ids.length === 0) return 0;
+    const modelo = await modeloDoDisparo(disparo.modeloId);
+    const { precos } = await precosELimite();
+    await exigirSaldo(custoEstimado(ids.length, modelo.categoria, precos), new Date());
     const r = await tx.envioOficial.updateMany({
       where: { id: { in: ids }, situacao: "falhou" },
       data: { situacao: "pendente", erro: null, tentativas: { increment: 1 } },
