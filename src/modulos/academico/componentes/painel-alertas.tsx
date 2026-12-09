@@ -16,7 +16,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 
 function Bloco({ icone: Icone, classeIcone, titulo, children }: { icone: typeof CakeIcon; classeIcone: string; titulo: ReactNode; children?: ReactNode }) {
   return (
-    <section className="grid gap-2">
+    <section className="grid content-start gap-2">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Icone className={`size-4 shrink-0 ${classeIcone}`} aria-hidden /> {titulo}
       </h3>
