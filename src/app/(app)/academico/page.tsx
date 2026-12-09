@@ -1,4 +1,4 @@
-import { FolderOpenIcon, GraduationCapIcon, LayersIcon, UploadIcon, UsersIcon } from "lucide-react";
+import { CircleCheckIcon, GraduationCapIcon, LayersIcon, UploadIcon, UserPlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CartaoNumero } from "@/componentes/cartao-numero";
@@ -10,15 +10,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { temPermissao } from "@/lib/permissoes";
 import { exigirPermissaoPagina } from "@/lib/sessao";
 import { CartaoAniversariantes, nomeDoMes } from "@/modulos/academico/componentes/aniversariantes";
+import { DIAS_AVISO_ANIVERSARIO } from "@/modulos/academico/componentes/aviso-aniversarios";
 import { CartaoOnboarding } from "@/modulos/academico/componentes/cartao-onboarding";
+import { PainelAlertas } from "@/modulos/academico/componentes/painel-alertas";
 import { SeloSituacao } from "@/modulos/academico/componentes/exibicao";
 import { visualSituacao } from "@/modulos/academico/componentes/situacao-visual";
 import { CartaoTurma, LinhaTurma, SeletorSituacaoTurma } from "@/modulos/academico/componentes/turma-na-lista";
 import { SITUACOES_MATRICULA, type SituacaoTurma } from "@/modulos/academico/esquemas/academico";
-import { aniversariantesDoMes } from "@/modulos/academico/regras/aniversarios";
+import { onboardingAtrasado, percentual } from "@/modulos/academico/regras/alertas";
+import { aniversariantesDoMes, proximosAniversarios } from "@/modulos/academico/regras/aniversarios";
 import { listarPessoasComNascimento } from "@/modulos/academico/servicos/aniversarios";
 import { listarOnboardingPendente } from "@/modulos/academico/servicos/onboarding";
-import { obterVisaoGeral } from "@/modulos/academico/servicos/visao";
+import { obterResumoAlunos, obterVisaoGeral } from "@/modulos/academico/servicos/visao";
 import { diaEmSaoPaulo } from "@/modulos/tarefas/regras/prazo";
 import { ROTULO_TIPO_PRODUTO, type TipoProduto } from "@/modulos/comercial/esquemas/produto";
 
@@ -54,12 +57,25 @@ function BarraAtivos({ ativos, total }: { ativos: number; total: number }) {
 
 export default async function PaginaVisaoGeral() {
   const usuario = await exigirPermissaoPagina("academico:ver");
-  const [visao, pessoas, onboarding] = await Promise.all([
+  const [visao, pessoas, onboarding, resumo] = await Promise.all([
     obterVisaoGeral(usuario),
     listarPessoasComNascimento(usuario),
     listarOnboardingPendente(usuario),
+    obterResumoAlunos(usuario),
   ]);
-  const hoje = diaEmSaoPaulo(new Date());
+  const agora = new Date();
+  const hoje = diaEmSaoPaulo(agora);
+  const alertas = (
+    <PainelAlertas
+      atrasados={onboardingAtrasado(onboarding.pendentes, agora)}
+      aniversarios={proximosAniversarios(pessoas, hoje, DIAS_AVISO_ANIVERSARIO)}
+      diasAniversario={DIAS_AVISO_ANIVERSARIO}
+      semTelefone={resumo.semTelefone}
+      semNascimento={resumo.semNascimento}
+    />
+  );
+  const feitos = onboarding.total - onboarding.pendentes.length;
+  const pctFeitos = percentual(feitos, onboarding.total);
   const aniversariantes = (
     <CartaoAniversariantes
       titulo={`Aniversariantes de ${nomeDoMes(hoje)}`}
@@ -80,6 +96,7 @@ export default async function PaginaVisaoGeral() {
   if (visao.produtos.length === 0) {
     return (
       <div className="grid gap-6">
+        {alertas}
         {aniversariantes}
         <EstadoVazio
         icone={GraduationCapIcon}
@@ -104,21 +121,35 @@ export default async function PaginaVisaoGeral() {
     <div className="grid gap-6">
       {botaoImportar && <div className="flex justify-end">{botaoImportar}</div>}
 
+      {alertas}
+
+      <section aria-label="Resumo dos alunos" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Link href="/academico/alunos" className="focus-visible:ring-ring rounded-xl transition-opacity hover:opacity-80 focus-visible:ring-2">
+          <CartaoNumero rotulo="Alunos ativos" icone={GraduationCapIcon} valor={visao.ativos} tom="informacao">
+            de {visao.totalAlunos} na base · ver todos →
+          </CartaoNumero>
+        </Link>
+        <CartaoNumero rotulo={`Novos em ${resumo.diasNovos} dias`} icone={UserPlusIcon} valor={resumo.novos}>
+          alunos matriculados no período
+        </CartaoNumero>
+        <CartaoNumero
+          rotulo="Onboarding feito"
+          icone={CircleCheckIcon}
+          valor={pctFeitos === null ? "—" : `${pctFeitos}%`}
+          tom={pctFeitos !== null && pctFeitos < 80 ? "atencao" : "sucesso"}
+        >
+          {feitos} de {onboarding.total} nas turmas abertas
+        </CartaoNumero>
+        <CartaoNumero rotulo="Turmas em andamento" icone={LayersIcon} valor={visao.turmasEmAndamento}>
+          {visao.produtos.length} produtos com turmas
+        </CartaoNumero>
+      </section>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <CartaoOnboarding pendentes={onboarding.pendentes} semTarefa={onboarding.semTarefa} podeEditar={podeEditar} />
         {aniversariantes}
       </div>
 
-      <section aria-label="Totais" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <CartaoNumero rotulo="Alunos ativos" icone={GraduationCapIcon} valor={visao.ativos} tom="informacao" />
-        <Link href="/academico/alunos" className="focus-visible:ring-ring rounded-xl transition-opacity hover:opacity-80 focus-visible:ring-2">
-          <CartaoNumero rotulo="Alunos na base" icone={UsersIcon} valor={visao.totalAlunos}>
-            Ver todos →
-          </CartaoNumero>
-        </Link>
-        <CartaoNumero rotulo="Produtos com turmas" icone={FolderOpenIcon} valor={visao.produtos.length} />
-        <CartaoNumero rotulo="Turmas em andamento" icone={LayersIcon} valor={visao.turmasEmAndamento} />
-      </section>
 
       <div className="grid gap-4 xl:grid-cols-2">
         {visao.produtos.map((p) => (

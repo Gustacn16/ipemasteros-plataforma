@@ -151,6 +151,7 @@ export async function listarOnboardingPendente(ator: UsuarioAtual) {
     select: {
       id: true,
       situacao: true,
+      criadoEm: true,
       ...selecaoOnboarding,
       aluno: { select: { id: true, nome: true } },
       turma: { select: { nome: true, situacao: true, produto: { select: { nome: true } } } },
@@ -162,8 +163,12 @@ export async function listarOnboardingPendente(ator: UsuarioAtual) {
       id: m.id,
       aluno: m.aluno,
       turma: `${m.turma.produto.nome} · ${m.turma.nome}`,
+      /** Desde quando espera: a data da matrícula. */
+      desde: m.criadoEm,
       ...statusOnboarding(m),
     })),
+    /** Matrículas ativas em turmas abertas (pendentes + realizadas). */
+    total: matriculas.length,
     semTarefa: matriculas.filter((m) => precisaTarefaOnboarding({ ...m, situacaoTurma: m.turma.situacao })).length,
   };
 }
