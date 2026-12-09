@@ -110,6 +110,41 @@ Avisos de texto da escola para os grupos de WhatsApp. Menu: **Grupos → Avisos*
 
 **Auditoria:** criar aviso avulso, editar, aprovar, cancelar e mudar "Avisos da agenda". Só guarda ids e contagens, nunca o texto.
 
+## API oficial
+Disparos de mensagens pela API oficial da Meta, com modelos aprovados. As telas são `/whatsapp/modelos` e `/whatsapp/disparos`; o cartão de estado e os ajustes ficam em **Configurações → Ajustes**. Passo a passo de ligação: `docs/runbooks/whatsapp-api-oficial.md`.
+
+**Modelos**
+- Um modelo é o texto que a Meta aprova antes de qualquer envio. Idioma sempre `pt_BR`.
+- Corpo de até 1.024 caracteres, com variáveis `{{1}}`, `{{2}}` etc. em sequência e um exemplo para cada uma.
+- Cabeçalho de texto: até 60 caracteres e no máximo 1 variável. Cabeçalho de texto não tem variáveis na prática, então use texto fixo. Cabeçalho de mídia: imagem (JPEG ou PNG, até 5 MB) ou vídeo (MP4, até 15 MB).
+- Rodapé: até 60 caracteres.
+- Botões: no máximo 3, todos do mesmo tipo (`url` ou `resposta`). Texto de até 25 caracteres.
+- Depois de criado, o modelo é enviado para a Meta. Só modelo **aprovado** pode ser usado num disparo. Se a Meta pausar ou recusar o modelo, os envios que ainda não saíram viram "cancelado".
+
+**Disparos**
+- Público: alunos com matrícula ativa numa turma, compradores de um produto, ou números digitados (até 20, para teste).
+- Ao aprovar, a lista de pessoas fica travada e cria-se um envio para cada telefone. Um telefone repetido entre aluno e compra conta uma vez só.
+- Os envios saem só entre **8h e 20h** (São Paulo), até **300 por rodada** do cron `envios-whatsapp` (a cada 5 minutos), e dentro do limite diário da Meta (ver Limites).
+- Ao concluir, a tela mostra o relatório: enviado, entregue, lido e falhou, com o motivo em português.
+- **Reenviar para quem falhou:** cuidado. Um envio que a Meta não confirmou pode ter chegado mesmo assim, então o reenvio pode duplicar a mensagem para essas pessoas. A tela avisa antes de confirmar.
+- Um envio nunca é repetido sozinho. Se ficar preso em "enviando" por mais de 10 minutos, vira "falhou" com "A Meta não confirmou o envio.".
+
+**Descadastro**
+- Quem responde **SAIR**, **PARAR**, **PARE**, **CANCELAR** ou **DESCADASTRAR** (sem acento, mensagem inteira com no máximo 3 palavras), ou toca no botão **Não quero receber**, sai da lista na hora.
+- Quem se descadastra antes do envio não recebe. Se descadastrar depois da aprovação, o envio que ainda não saiu vira "cancelado" com "Descadastrado.".
+
+**Marketing**
+- Modelo de marketing só vai para quem tem consentimento de marketing (`consentimentoMarketing`). Até a entrega 9 isso dá zero pessoas, e a tela mostra "sem consentimento de marketing".
+
+**Limites**
+- Limite mensal padrão: **US$ 50**. O gasto do mês soma os envios que a Meta aceitou no mês (horário de São Paulo). Aprovar um disparo exige que o custo estimado caiba no que sobra do mês.
+- Preços iniciais por mensagem: utilidade **US$ 0,0068**, marketing **US$ 0,0625**. Editáveis em Ajustes.
+- Limite diário: vem da faixa (tier) que a Meta dá ao número (`TIER_250` = 250 por dia, `TIER_1K` = 1.000, e assim por diante). Sem leitura, vale 250. Conta os envios aceitos nas últimas 24 horas.
+
+**Quem aprova**
+- Permissão `whatsapp:oficial`: admin e gestor. Só eles criam e editam modelos, criam, aprovam, cancelam e reenviam disparos, e mexem nos ajustes.
+- Toda ação dessas gera auditoria (ids e contagens, nunca o texto da mensagem nem o telefone).
+
 ## Situação da implementação
 **Entrega 1:** motor, comandos, tela de números e conexão por QR. Verificação na tela com o motor ligado é feita no site `teste`.
 
