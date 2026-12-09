@@ -64,3 +64,18 @@ export async function obterVisaoGeral(ator: UsuarioAtual) {
     produtos: [...produtos.values()].sort((a, b) => b.ativos - a.ativos || a.nome.localeCompare(b.nome)),
   };
 }
+
+const DIAS_NOVOS = 30;
+
+/** Para o mini relatório e os alertas: novos alunos e cadastro incompleto dos alunos ativos. */
+export async function obterResumoAlunos(ator: UsuarioAtual) {
+  exigirPermissaoAcademico(ator, "academico:ver");
+  const ativo = { matriculas: { some: { situacao: "ativa" as const, turma: { excluidoEm: null } } } };
+  const desde = new Date(Date.now() - DIAS_NOVOS * 86_400_000);
+  const [novos, semTelefone, semNascimento] = await Promise.all([
+    prisma.aluno.count({ where: { matriculas: { some: { criadoEm: { gte: desde }, turma: { excluidoEm: null } } } } }),
+    prisma.aluno.count({ where: { ...ativo, OR: [{ telefone: null }, { telefone: "" }] } }),
+    prisma.aluno.count({ where: { ...ativo, dataNascimento: null } }),
+  ]);
+  return { diasNovos: DIAS_NOVOS, novos, semTelefone, semNascimento };
+}
