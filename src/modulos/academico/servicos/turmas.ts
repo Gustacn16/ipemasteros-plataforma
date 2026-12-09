@@ -5,6 +5,8 @@ import type { UsuarioAtual } from "@/lib/sessao";
 import type { DadosTurma, SituacaoTurma } from "../esquemas/academico";
 import { nomeBusca } from "../regras/normalizar";
 import { MENSAGEM_NAO_ENCONTRADO, deDia, exigirPermissaoAcademico, paraDia } from "./acesso";
+import { selecaoOnboarding } from "./onboarding";
+import { statusOnboarding } from "../regras/onboarding";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
@@ -74,7 +76,7 @@ export async function obterTurma(ator: UsuarioAtual, id: string) {
       produto: { select: { id: true, nome: true } },
       matriculas: {
         orderBy: { aluno: { nome: "asc" } },
-        include: { aluno: { select: { id: true, nome: true } } },
+        include: { aluno: { select: { id: true, nome: true } }, ...selecaoOnboarding },
       },
     },
   });
@@ -92,6 +94,7 @@ export async function obterTurma(ator: UsuarioAtual, id: string) {
       plano: m.plano,
       observacoes: m.observacoes,
       aluno: m.aluno,
+      onboarding: statusOnboarding(m),
     })),
   };
 }

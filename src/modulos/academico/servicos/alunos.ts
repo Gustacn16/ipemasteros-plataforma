@@ -7,6 +7,8 @@ import type { UsuarioAtual } from "@/lib/sessao";
 import type { DadosAluno, DadosMatricula } from "../esquemas/academico";
 import { nomeBusca } from "../regras/normalizar";
 import { MENSAGEM_NAO_ENCONTRADO, camposAlterados, deDia, exigirPermissaoAcademico, paraDia } from "./acesso";
+import { criarTarefaOnboarding, selecaoOnboarding } from "./onboarding";
+import { statusOnboarding } from "../regras/onboarding";
 
 const JA_NA_TURMA = "Este aluno já está nesta turma.";
 
@@ -50,6 +52,7 @@ export async function obterAluno(ator: UsuarioAtual, id: string) {
         include: {
           turma: { select: { id: true, nome: true, produto: { select: { nome: true } } } },
           venda: { select: { dataVenda: true } },
+          ...selecaoOnboarding,
         },
       },
     },
@@ -63,6 +66,7 @@ export async function obterAluno(ator: UsuarioAtual, id: string) {
       dataInicio: deDia(m.dataInicio),
       dataFormatura: deDia(m.dataFormatura),
       venda: m.venda ? { dataVenda: deDia(m.venda.dataVenda)! } : null,
+      onboarding: statusOnboarding(m),
     })),
   };
 }
@@ -119,6 +123,7 @@ export async function matricularAluno(ator: UsuarioAtual, alunoId: string, dados
         select: { id: true },
       });
       await registrarAuditoria({ usuarioId: ator.id, acao: "matricula.criada", entidade: "Matricula", entidadeId: matricula.id }, tx);
+      await criarTarefaOnboarding(tx, ator.id, matricula.id);
       return matricula;
     });
   } catch (erro) {

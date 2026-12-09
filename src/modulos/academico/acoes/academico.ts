@@ -8,6 +8,7 @@ import { SITUACOES_TURMA, esquemaAluno, esquemaMatricula, esquemaProfessor, esqu
 import { criarAluno, editarAluno, editarMatricula, matricularAluno } from "../servicos/alunos";
 import { lerFoto } from "@/modulos/core/servicos/perfil";
 import { criarProfessor, definirAtivoProfessor, editarProfessor, salvarFotoProfessor } from "../servicos/professores";
+import { definirOnboarding, gerarOnboardingPendente } from "../servicos/onboarding";
 import { criarTurma, definirSituacaoTurma, editarTurma, excluirTurma } from "../servicos/turmas";
 
 const revalidarAcademico = () => revalidatePath("/academico", "layout");
@@ -152,6 +153,32 @@ export async function definirAtivoProfessorAcao(id: string, ativo: boolean): Pro
     await definirAtivoProfessor(ator, idDaAcao(id), booleanoDaAcao(ativo));
     revalidarAcademico();
     return { ok: true, mensagem: ativo ? "Professor ativado." : "Professor desativado." };
+  } catch (erro) {
+    return tratarErroAcao(erro);
+  }
+}
+
+// ─── Onboarding ─────────────────────────────────────────────────────────────
+
+export async function definirOnboardingAcao(id: string, realizado: boolean): Promise<EstadoAcao> {
+  try {
+    const ator = await exigirPermissao("academico:gerenciar");
+    const marcado = booleanoDaAcao(realizado);
+    await definirOnboarding(ator, idDaAcao(id), marcado);
+    revalidarAcademico();
+    return { ok: true, mensagem: marcado ? "Onboarding realizado." : "Onboarding voltou para pendente." };
+  } catch (erro) {
+    return tratarErroAcao(erro);
+  }
+}
+
+export async function gerarOnboardingPendenteAcao(): Promise<EstadoAcao> {
+  try {
+    const ator = await exigirPermissao("academico:gerenciar");
+    const criadas = await gerarOnboardingPendente(ator);
+    revalidarAcademico();
+    revalidatePath("/tarefas", "layout");
+    return { ok: true, mensagem: criadas ? `${criadas} tarefas de onboarding criadas em Tarefas › Acadêmico.` : "Nenhuma tarefa faltando." };
   } catch (erro) {
     return tratarErroAcao(erro);
   }

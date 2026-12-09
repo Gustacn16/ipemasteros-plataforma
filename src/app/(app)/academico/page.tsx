@@ -10,12 +10,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { temPermissao } from "@/lib/permissoes";
 import { exigirPermissaoPagina } from "@/lib/sessao";
 import { CartaoAniversariantes, nomeDoMes } from "@/modulos/academico/componentes/aniversariantes";
+import { CartaoOnboarding } from "@/modulos/academico/componentes/cartao-onboarding";
 import { SeloSituacao } from "@/modulos/academico/componentes/exibicao";
 import { visualSituacao } from "@/modulos/academico/componentes/situacao-visual";
 import { CartaoTurma, LinhaTurma, SeletorSituacaoTurma } from "@/modulos/academico/componentes/turma-na-lista";
 import { SITUACOES_MATRICULA, type SituacaoTurma } from "@/modulos/academico/esquemas/academico";
 import { aniversariantesDoMes } from "@/modulos/academico/regras/aniversarios";
 import { listarPessoasComNascimento } from "@/modulos/academico/servicos/aniversarios";
+import { listarOnboardingPendente } from "@/modulos/academico/servicos/onboarding";
 import { obterVisaoGeral } from "@/modulos/academico/servicos/visao";
 import { diaEmSaoPaulo } from "@/modulos/tarefas/regras/prazo";
 import { ROTULO_TIPO_PRODUTO, type TipoProduto } from "@/modulos/comercial/esquemas/produto";
@@ -52,7 +54,11 @@ function BarraAtivos({ ativos, total }: { ativos: number; total: number }) {
 
 export default async function PaginaVisaoGeral() {
   const usuario = await exigirPermissaoPagina("academico:ver");
-  const [visao, pessoas] = await Promise.all([obterVisaoGeral(usuario), listarPessoasComNascimento(usuario)]);
+  const [visao, pessoas, onboarding] = await Promise.all([
+    obterVisaoGeral(usuario),
+    listarPessoasComNascimento(usuario),
+    listarOnboardingPendente(usuario),
+  ]);
   const hoje = diaEmSaoPaulo(new Date());
   const aniversariantes = (
     <CartaoAniversariantes
@@ -98,7 +104,10 @@ export default async function PaginaVisaoGeral() {
     <div className="grid gap-6">
       {botaoImportar && <div className="flex justify-end">{botaoImportar}</div>}
 
-      {aniversariantes}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <CartaoOnboarding pendentes={onboarding.pendentes} semTarefa={onboarding.semTarefa} podeEditar={podeEditar} />
+        {aniversariantes}
+      </div>
 
       <section aria-label="Totais" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <CartaoNumero rotulo="Alunos ativos" icone={GraduationCapIcon} valor={visao.ativos} tom="informacao" />

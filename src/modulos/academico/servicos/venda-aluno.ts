@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { acharAlunoDaVenda } from "../regras/aluno-da-venda";
 import { nomeBusca } from "../regras/normalizar";
 import { paraDia } from "./acesso";
+import { criarTarefaOnboarding } from "./onboarding";
 
 // Ponte Comercial → Acadêmico: a venda com turma matricula o aluno.
 // Funções internas: a permissão é a de registrar venda, conferida pelo Comercial,
@@ -74,6 +75,7 @@ export async function lancarAlunoDaVenda(
     { usuarioId, acao: "matricula.criada", entidade: "Matricula", entidadeId: matricula.id, diff: { origem: "venda" } },
     tx,
   );
+  await criarTarefaOnboarding(tx, usuarioId, matricula.id);
 }
 
 /** Leva a matrícula criada pela venda para outra turma. */

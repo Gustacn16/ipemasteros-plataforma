@@ -33,6 +33,8 @@ export type AcaoAuditoria =
   | "aluno.criado"
   | "aluno.editado"
   | "matricula.criada"
+  | "matricula.onboarding"
+  | "onboarding.gerado"
   | "matricula.editada"
   | "alunos.importados"
   | "professor.criado"
