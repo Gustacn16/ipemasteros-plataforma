@@ -25,10 +25,13 @@ import { MENSAGEM_NAO_ENCONTRADO, exigirPermissaoAcademico, paraDia } from "./ac
 
 type Tx = Prisma.TransactionClient;
 
-export const selecaoOnboarding = {
-  onboardingEm: true,
+/** Para `include` (os campos simples da matrícula já vêm junto). */
+export const incluirOnboarding = {
   tarefaOnboarding: { select: { id: true, listaId: true, concluidaEm: true, excluidoEm: true } },
 } as const;
+
+/** Para `select`. */
+export const selecaoOnboarding = { onboardingEm: true, ...incluirOnboarding } as const;
 
 /** Acha (ou cria) o espaço Acadêmico e a lista de onboarding. */
 async function garantirListaOnboarding(tx: Tx, usuarioId: string): Promise<string> {

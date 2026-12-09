@@ -7,7 +7,7 @@ import type { UsuarioAtual } from "@/lib/sessao";
 import type { DadosAluno, DadosMatricula } from "../esquemas/academico";
 import { nomeBusca } from "../regras/normalizar";
 import { MENSAGEM_NAO_ENCONTRADO, camposAlterados, deDia, exigirPermissaoAcademico, paraDia } from "./acesso";
-import { criarTarefaOnboarding, selecaoOnboarding } from "./onboarding";
+import { criarTarefaOnboarding, incluirOnboarding } from "./onboarding";
 import { statusOnboarding } from "../regras/onboarding";
 
 const JA_NA_TURMA = "Este aluno já está nesta turma.";
@@ -52,7 +52,7 @@ export async function obterAluno(ator: UsuarioAtual, id: string) {
         include: {
           turma: { select: { id: true, nome: true, produto: { select: { nome: true } } } },
           venda: { select: { dataVenda: true } },
-          ...selecaoOnboarding,
+          ...incluirOnboarding,
         },
       },
     },
