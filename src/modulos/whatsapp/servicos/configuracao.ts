@@ -7,8 +7,8 @@ import { REGRAS_PADRAO, esquemaRegrasAtendimento, type RegrasAtendimento } from 
 
 export type ConfiguracaoWhatsapp = { modelo: ModeloIa; limiteMensalMicroUsd: number };
 
-const MODELO_PADRAO: ModeloIa = "claude-opus-5-5";
-const LIMITE_PADRAO_MICRO_USD = 80_000_000;
+export const MODELO_PADRAO: ModeloIa = "claude-opus-5-5";
+export const LIMITE_PADRAO_MICRO_USD = 80_000_000;
 const LIMITE_MAXIMO_MICRO_USD = 500_000_000;
 
 /** Configuração da IA do WhatsApp (linha "unica"); sem linha ou com modelo desconhecido, cai nos padrões. */

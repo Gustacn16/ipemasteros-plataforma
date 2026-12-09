@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { abasDoPapel, secoesDoPapel } from "./abas-whatsapp";
 
 describe("secoesDoPapel / abasDoPapel", () => {
-  it("gestor vê as quatro seções na ordem", () => {
-    expect(secoesDoPapel("gestor").map((s) => s.chave)).toEqual(["visao-geral", "grupos", "equipe", "configuracoes"]);
+  it("gestor vê as cinco seções na ordem", () => {
+    expect(secoesDoPapel("gestor").map((s) => s.chave)).toEqual(["visao-geral", "grupos", "equipe", "oficial", "configuracoes"]);
     expect(abasDoPapel("gestor").map((a) => a.chave)).toEqual([
-      "visao-geral", "grupos", "avisos", "atendimento", "leads", "cs", "conversas", "numeros", "configuracoes",
+      "visao-geral", "grupos", "avisos", "atendimento", "leads", "cs", "conversas", "disparos", "modelos", "numeros", "configuracoes",
     ]);
   });
   it("vendedor vê só Equipe (Conversas) e Configurações (Números)", () => {
@@ -23,6 +23,15 @@ describe("secoesDoPapel / abasDoPapel", () => {
       ["avisos", "/whatsapp/avisos", "Avisos"],
     ]);
     expect(abasDoPapel("comercial").map((a) => a.chave)).not.toContain("avisos");
+  });
+  it("API oficial fica entre Equipe e Configurações, só para whatsapp:oficial", () => {
+    const oficial = secoesDoPapel("gestor").find((s) => s.chave === "oficial");
+    expect(oficial?.rotulo).toBe("API oficial");
+    expect(oficial?.abas.map((a) => [a.chave, a.href, a.rotulo])).toEqual([
+      ["disparos", "/whatsapp/disparos", "Disparos"],
+      ["modelos", "/whatsapp/modelos", "Modelos"],
+    ]);
+    expect(secoesDoPapel("comercial").map((s) => s.chave)).not.toContain("oficial");
   });
   it("comercial não vê atendimento, leads nem cs", () => {
     const comercial = abasDoPapel("comercial").map((a) => a.chave);
