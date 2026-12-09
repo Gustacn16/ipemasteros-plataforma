@@ -4,10 +4,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { temPermissao } from "@/lib/permissoes";
 import { exigirPermissaoPagina } from "@/lib/sessao";
 import { AbasWhatsapp } from "@/modulos/whatsapp/componentes/abas-whatsapp";
+import { CartaoApiOficial } from "@/modulos/whatsapp/componentes/cartao-api-oficial";
 import { FormTipoAviso } from "@/modulos/whatsapp/componentes/form-tipo-aviso";
 import { LimiteIa } from "@/modulos/whatsapp/componentes/limite-ia";
 import { RegrasAtendimentoForm } from "@/modulos/whatsapp/componentes/regras-atendimento";
 import { TextoRegras } from "@/modulos/whatsapp/componentes/tabela-atendimento";
+import { obterAjustesOficial } from "@/modulos/whatsapp/oficial/ajustes";
 import { formatarMicroUsd } from "@/modulos/whatsapp/regras/dinheiro";
 import { listarGruposParaAviso } from "@/modulos/whatsapp/servicos/avisos";
 import { listarTiposParaAvisos } from "@/modulos/whatsapp/servicos/avisos-config";
@@ -28,6 +30,9 @@ export default async function PaginaConfiguracoes() {
         () => null,
       )
     : undefined;
+  const comOficial = temPermissao(usuario.papel, "whatsapp:oficial");
+  // Falha ao ler a API oficial não derruba o resto dos Ajustes.
+  const oficial = comOficial ? await obterAjustesOficial(usuario).catch(() => null) : undefined;
 
   return (
     <div className="grid max-w-5xl gap-6">
@@ -57,6 +62,18 @@ export default async function PaginaConfiguracoes() {
           </CardContent>
         )}
       </Card>
+
+      {oficial !== undefined &&
+        (oficial === null ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>API oficial</CardTitle>
+              <CardDescription>Não foi possível carregar os dados da API oficial agora.</CardDescription>
+            </CardHeader>
+          </Card>
+        ) : (
+          <CartaoApiOficial ajustes={oficial} />
+        ))}
 
       {avisos !== undefined && (
         <Card>

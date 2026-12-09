@@ -9,6 +9,9 @@ const m = vi.hoisted(() => ({
   listarLeads: vi.fn(),
   listarVendasCs: vi.fn(),
   listarAvisos: vi.fn(),
+  listarDisparos: vi.fn(),
+  lerEstadoOficial: vi.fn(),
+  lerConfigOficial: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -16,6 +19,9 @@ vi.mock("./numeros", () => ({ listarNumeros: m.listarNumeros }));
 vi.mock("./painel-atendimento", () => ({ semRespostaAgora: m.semRespostaAgora, resumoDaSemana: m.resumoDaSemana }));
 vi.mock("./leads", () => ({ listarLeads: m.listarLeads }));
 vi.mock("./avisos", () => ({ listarAvisos: m.listarAvisos }));
+vi.mock("../oficial/disparos", () => ({ listarDisparos: m.listarDisparos }));
+vi.mock("../oficial/ajustes", () => ({ lerEstadoOficial: m.lerEstadoOficial }));
+vi.mock("../oficial/cliente", () => ({ lerConfigOficial: m.lerConfigOficial }));
 vi.mock("./cs", () => ({ listarVendasCs: m.listarVendasCs }));
 
 import { panoramaWhatsapp } from "./visao-geral";
@@ -38,6 +44,9 @@ beforeEach(() => {
   m.listarLeads.mockResolvedValue({ itens: [] });
   m.listarVendasCs.mockResolvedValue({ semNumeroCs: false, vendas: [], medianaSeg: null, aguardando: 3 });
   m.listarAvisos.mockResolvedValue([]);
+  m.listarDisparos.mockResolvedValue([]);
+  m.lerEstadoOficial.mockResolvedValue(null);
+  m.lerConfigOficial.mockReturnValue({ token: "t", numeroId: "n", wabaId: "w" });
 });
 
 const HORA = 3_600_000;
@@ -144,6 +153,59 @@ describe("panoramaWhatsapp", () => {
       const p = await panoramaWhatsapp(gestor, AGORA, { comAvisos: false });
       expect(p.avisos).toBeNull();
       expect(m.listarAvisos).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("oficial", () => {
+    const disparo = (id: string, situacao: string, horas: number, falhas = 0, total = 10) => ({
+      id,
+      titulo: `Disparo ${id}`,
+      situacao,
+      agendadoPara: new Date(AGORA.getTime() + horas * HORA),
+      contagens: { total, falhas },
+    });
+    const estado = { nome: "IPE", telefone: "+55 62 90000-0000", qualidade: "GREEN", limiteTier: "TIER_1K", lidoEm: "2026-11-24T14:00:00.000Z" };
+
+    it("traz estado, disparos com falha e próximos (aprovado/enviando, até 7 dias)", async () => {
+      m.lerEstadoOficial.mockResolvedValue(estado);
+      m.listarDisparos.mockResolvedValue([
+        disparo("d1", "aprovado", 30, 0, 40),
+        disparo("d2", "concluido", -50, 3),
+        disparo("d3", "enviando", -2, 1, 12),
+        disparo("d4", "rascunho", 5),
+        disparo("d5", "aprovado", 24 * 9),
+      ]);
+      const p = await panoramaWhatsapp(gestor, AGORA);
+      expect(p.oficial).toEqual({
+        falhou: false,
+        configurada: true,
+        estado,
+        disparosComFalha: 2,
+        proximos: [
+          { id: "d3", titulo: "Disparo d3", agendadoPara: new Date(AGORA.getTime() - 2 * HORA), pessoas: 12 },
+          { id: "d1", titulo: "Disparo d1", agendadoPara: new Date(AGORA.getTime() + 30 * HORA), pessoas: 40 },
+        ],
+      });
+    });
+
+    it("sem as variáveis, configurada é false", async () => {
+      m.lerConfigOficial.mockReturnValue(null);
+      const p = await panoramaWhatsapp(gestor, AGORA);
+      expect(p.oficial).toMatchObject({ falhou: false, configurada: false, estado: null, disparosComFalha: 0, proximos: [] });
+    });
+
+    it("falha na consulta dos disparos vira falhou:true e o resto continua", async () => {
+      m.listarDisparos.mockRejectedValue(new Error("falhou"));
+      const p = await panoramaWhatsapp(gestor, AGORA);
+      expect(p.oficial).toEqual({ falhou: true });
+      expect(p.numeros).toHaveLength(2);
+      expect(p.atencao.csAguardando).toBe(3);
+    });
+
+    it("sem whatsapp:oficial, oficial é null e nem consulta", async () => {
+      const p = await panoramaWhatsapp(gestor, AGORA, { comOficial: false });
+      expect(p.oficial).toBeNull();
+      expect(m.listarDisparos).not.toHaveBeenCalled();
     });
   });
 });

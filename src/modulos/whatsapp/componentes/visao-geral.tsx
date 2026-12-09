@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/componentes/ui/card";
+import { limiteDoTier } from "../oficial/regras";
 import { formatarNota } from "../regras/avaliacao";
 import { ROTULO_TIME } from "../regras/time";
 import type { Panorama } from "../servicos/visao-geral";
 
+const MAX_PROXIMOS = 5;
 const LINK = "underline-offset-4 hover:underline";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -44,15 +46,27 @@ export function haQuantoTempo(desde: Date | null, agora: Date): string {
 }
 
 export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panorama; agora?: Date }) {
-  const { numeros, oportunidades, atencao, numerosFalhou, avisos } = panorama;
+  const { numeros, oportunidades, atencao, numerosFalhou, avisos, oficial } = panorama;
+  const oficialOk = oficial && !oficial.falhou ? oficial : null;
+  const comFalha = oficialOk?.disparosComFalha ?? 0;
   const nada =
     !numerosFalhou &&
     !avisos?.falhou &&
     !avisos?.rascunhos &&
+    !oficial?.falhou &&
+    !comFalha &&
     !atencao.semRespostaFalhou &&
     atencao.semRespostaAgora === 0 &&
     !atencao.csAguardando &&
     atencao.desconectados === 0;
+
+  // Avisos e disparos juntos, por data; no máximo 5 (o mesmo limite de antes).
+  const proximos = [
+    ...(avisos?.proximos ?? []).map((a) => ({ id: a.id, titulo: a.titulo, agendadoPara: a.agendadoPara, href: "/whatsapp/avisos", destino: plural(a.grupos, "grupo", "grupos") })),
+    ...(oficialOk?.proximos ?? []).map((d) => ({ id: d.id, titulo: d.titulo, agendadoPara: d.agendadoPara, href: "/whatsapp/disparos", destino: plural(d.pessoas, "pessoa", "pessoas") })),
+  ]
+    .sort((x, y) => x.agendadoPara.getTime() - y.agendadoPara.getTime())
+    .slice(0, MAX_PROXIMOS);
 
   return (
     <>
@@ -104,26 +118,49 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
               ))}
             </ul>
           )}
+          {oficial && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-1 pt-3 text-sm">
+              <span className="font-medium">API oficial</span>
+              {oficial.falhou ? (
+                <span className="text-muted-foreground">Não foi possível carregar a API oficial agora.</span>
+              ) : !oficial.configurada ? (
+                <span className="text-muted-foreground">não configurada</span>
+              ) : (
+                <>
+                  <span className="flex items-center gap-2">
+                    <span aria-hidden className="size-2.5 rounded-full bg-green-500" />
+                    ativo
+                  </span>
+                  {oficial.estado && (
+                    <>
+                      <span className="text-muted-foreground">Qualidade: {oficial.estado.qualidade}</span>
+                      <span className="text-muted-foreground">{limiteDoTier(oficial.estado.limiteTier)}/dia</span>
+                    </>
+                  )}
+                </>
+              )}
+            </p>
+          )}
         </CardContent>
       </Card>
 
-      {avisos && (
+      {(avisos || oficial) && (
         <Card>
           <CardHeader>
             <CardTitle>Próximos envios</CardTitle>
-            <CardDescription>Avisos aprovados para os grupos nos próximos 7 dias</CardDescription>
+            <CardDescription>Avisos e disparos aprovados para os próximos 7 dias</CardDescription>
           </CardHeader>
-          <CardContent>
-            {avisos.falhou ? (
-              <p className="text-muted-foreground text-sm">Não foi possível carregar os avisos agora.</p>
-            ) : avisos.proximos.length === 0 ? (
+          <CardContent className="grid gap-2">
+            {avisos?.falhou && <p className="text-muted-foreground text-sm">Não foi possível carregar os avisos agora.</p>}
+            {oficial?.falhou && <p className="text-muted-foreground text-sm">Não foi possível carregar os disparos agora.</p>}
+            {proximos.length === 0 && !avisos?.falhou && !oficial?.falhou ? (
               <p className="text-muted-foreground text-sm">Nenhum envio aprovado para os próximos 7 dias.</p>
             ) : (
               <ul className="grid gap-2 text-sm">
-                {avisos.proximos.map((a) => (
-                  <li key={a.id}>
-                    <Link href="/whatsapp/avisos" className={LINK}>
-                      {formatoEnvio.format(a.agendadoPara)} · {a.titulo} → {plural(a.grupos, "grupo", "grupos")}
+                {proximos.map((p) => (
+                  <li key={`${p.href}-${p.id}`}>
+                    <Link href={p.href} className={LINK}>
+                      {formatoEnvio.format(p.agendadoPara)} · {p.titulo} → {p.destino}
                     </Link>
                   </li>
                 ))}
@@ -195,6 +232,13 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
                     {avisos.falhou
                       ? "Não foi possível conferir os avisos esperando aprovação"
                       : plural(avisos.rascunhos, "aviso esperando aprovação", "avisos esperando aprovação")}
+                  </Link>
+                </li>
+              )}
+              {oficial && (oficial.falhou || comFalha > 0) && (
+                <li>
+                  <Link href="/whatsapp/disparos" className={LINK}>
+                    {oficial.falhou ? "Não foi possível conferir os disparos" : plural(comFalha, "disparo com falhas", "disparos com falhas")}
                   </Link>
                 </li>
               )}

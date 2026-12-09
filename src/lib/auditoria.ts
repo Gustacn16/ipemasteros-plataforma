@@ -64,6 +64,8 @@ export type AcaoAuditoria =
   | "whatsapp.oficial.disparo.aprovar"
   | "whatsapp.oficial.disparo.cancelar"
   | "whatsapp.oficial.disparo.reenviar"
+  | "whatsapp.oficial.ajustes"
+  | "whatsapp.oficial.webhook"
   | "nexu.configuracao_alterada"
   | "nexu.proposta_confirmada"
   | "espiao.concorrente_criado"
