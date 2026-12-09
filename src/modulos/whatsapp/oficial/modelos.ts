@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import type { UsuarioAtual } from "@/lib/sessao";
 import { LIMITE_PADRAO_MICRO_USD, MODELO_PADRAO } from "../servicos/configuracao";
 import { corpoModeloMeta, criarClienteOficial, lerConfigOficial } from "./cliente";
-import { MAX_IMAGEM_BYTES, MAX_VIDEO_BYTES, validarModelo, type BotaoModelo, type EntradaModelo } from "./regras";
+import { MAX_IMAGEM_BYTES, MAX_VIDEO_BYTES, situacaoDaMeta, validarModelo, type BotaoModelo, type EntradaModelo } from "./regras";
 import { SUGESTOES } from "./sugestoes";
 import { aplicarSituacaoModelo } from "./webhook";
 
@@ -163,15 +163,6 @@ export async function salvarModelo(ator: UsuarioAtual, dados: unknown): Promise<
   }
 }
 
-const SITUACAO_META: Record<string, SituacaoModeloOficial> = {
-  APPROVED: "aprovado",
-  REJECTED: "recusado",
-  PAUSED: "pausado",
-  DISABLED: "desativado",
-  PENDING: "em_analise",
-  IN_APPEAL: "em_analise",
-};
-
 export async function enviarParaAprovacao(ator: UsuarioAtual, id: string): Promise<void> {
   exigir(ator);
   const modelo = await prisma.modeloOficial.findUnique({ where: { id }, include: { midia: true } });
@@ -197,7 +188,7 @@ export async function enviarParaAprovacao(ator: UsuarioAtual, id: string): Promi
     throw e;
   }
 
-  const situacao = SITUACAO_META[resposta.situacao.toUpperCase()] ?? "em_analise";
+  const situacao = situacaoDaMeta(resposta.situacao) ?? "em_analise";
   const r = await prisma.modeloOficial.updateMany({
     where: { id, situacao: "rascunho" },
     data: { situacao, metaId: resposta.metaId || null, enviadoParaAprovacaoEm: new Date(), motivo: null },
@@ -221,9 +212,9 @@ export async function sincronizarModelos(agora: Date): Promise<{ atualizados: nu
   const locais = await prisma.modeloOficial.findMany();
   let atualizados = 0;
   for (const r of remotos) {
-    const local = locais.find((m) => m.metaId === r.metaId) ?? locais.find((m) => !m.metaId && m.nome === r.nome);
+    const local = locais.find((m) => m.metaId === r.metaId) ?? locais.find((m) => !m.metaId && m.enviadoParaAprovacaoEm !== null && m.nome === r.nome);
     if (!local) continue;
-    const situacao = SITUACAO_META[r.situacao.toUpperCase()];
+    const situacao = situacaoDaMeta(r.situacao);
     let mudou = false;
     if (local.metaId !== r.metaId) {
       await prisma.modeloOficial.update({ where: { id: local.id }, data: { metaId: r.metaId } });

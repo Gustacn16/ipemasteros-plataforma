@@ -81,9 +81,9 @@ export function FormModelo({ modelo, aoConcluir }: { modelo: DadosFormModelo; ao
       const salvo = await salvarModeloAcao(dadosParaSalvar());
       const erro = salvo.erros ? Object.values(salvo.erros).flat().find(Boolean) : undefined;
       if (!salvo.ok) return void avisar({ ok: false, mensagem: salvo.mensagem ?? erro });
+      if (salvo.dados?.id && !d.id) atualizar({ id: salvo.dados.id });
       if (!enviar) {
         avisar(salvo);
-        if (!d.id) atualizar({ id: salvo.dados?.id });
         router.refresh();
         return aoConcluir?.();
       }

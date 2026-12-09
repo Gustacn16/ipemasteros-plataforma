@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma, type SituacaoEnvioOficial, type SituacaoModeloOficial } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { traduzirErroOficial } from "./cliente";
-import { ehDescadastro, proximaSituacao, telefoneOficial } from "./regras";
+import { ehDescadastro, proximaSituacao, situacaoDaMeta, telefoneOficial } from "./regras";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -131,16 +131,8 @@ export async function aplicarSituacaoModelo(modeloId: string, situacao: Situacao
   }
 }
 
-const SITUACAO_META: Record<string, SituacaoModeloOficial> = {
-  APPROVED: "aprovado",
-  REJECTED: "recusado",
-  PAUSED: "pausado",
-  DISABLED: "desativado",
-  PENDING: "em_analise",
-};
-
 async function processarModelo(v: Obj): Promise<boolean> {
-  const situacao = SITUACAO_META[String(v.event ?? "").toUpperCase()];
+  const situacao = situacaoDaMeta(String(v.event ?? ""));
   if (!situacao || v.message_template_id == null) return false;
   const modelo = await prisma.modeloOficial.findUnique({ where: { metaId: String(v.message_template_id) } });
   if (!modelo) return false;

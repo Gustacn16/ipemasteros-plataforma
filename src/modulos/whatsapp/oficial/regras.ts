@@ -1,5 +1,5 @@
 // Regras puras da API oficial do WhatsApp (Meta). São Paulo é UTC-3 fixo.
-import type { CabecalhoModeloOficial, CategoriaModeloOficial, SituacaoEnvioOficial } from "@/generated/prisma/client";
+import type { CabecalhoModeloOficial, CategoriaModeloOficial, SituacaoEnvioOficial, SituacaoModeloOficial } from "@/generated/prisma/client";
 import { chaveTelefone } from "@/modulos/whatsapp/regras/captura";
 
 export const MAX_LOTE = 300;
@@ -149,3 +149,17 @@ export function componentesDoEnvio(
   return componentes;
 }
 
+
+const SITUACAO_META: Record<string, SituacaoModeloOficial> = {
+  APPROVED: "aprovado",
+  REJECTED: "recusado",
+  PAUSED: "pausado",
+  DISABLED: "desativado",
+  PENDING: "em_analise",
+  IN_APPEAL: "em_analise",
+};
+
+/** Status de modelo da Meta (APPROVED, PENDING...) na situação do sistema; null se desconhecido. */
+export function situacaoDaMeta(status: string): SituacaoModeloOficial | null {
+  return SITUACAO_META[status.toUpperCase()] ?? null;
+}

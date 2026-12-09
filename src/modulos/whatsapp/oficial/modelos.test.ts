@@ -197,8 +197,15 @@ describe("sincronizarModelos", () => {
     expect(banco.estado.modelos.find((m) => m.id === id)?.situacao).toBe("aprovado");
     expect(banco.estado.config?.modelosSincronizadosEm).toEqual(agora);
   });
-  it("casa por nome quando ainda não tem metaId e não mexe no que não mudou", async () => {
+  it("rascunho nunca enviado com o mesmo nome de um modelo da Meta continua rascunho", async () => {
     await salvarModelo(gestor, valido);
+    banco.estado.meta = [{ metaId: "meta-9", nome: "meu_modelo", situacao: "APPROVED", motivo: null }];
+    expect(await sincronizarModelos(new Date())).toEqual({ atualizados: 0 });
+    expect(banco.estado.modelos[0]).toMatchObject({ situacao: "rascunho", metaId: null });
+  });
+  it("casa por nome quando enviado e ainda sem metaId, e não mexe no que não mudou", async () => {
+    await salvarModelo(gestor, valido);
+    banco.estado.modelos[0].enviadoParaAprovacaoEm = new Date();
     banco.estado.meta = [{ metaId: "meta-9", nome: "meu_modelo", situacao: "PENDING", motivo: null }];
     await sincronizarModelos(new Date());
     expect(banco.estado.modelos[0].metaId).toBe("meta-9");
