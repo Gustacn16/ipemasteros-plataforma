@@ -31,24 +31,28 @@ function data(segundos: unknown, padrao: Date): Date {
 }
 
 async function processarStatus(s: Obj, agora: Date): Promise<void> {
-  const envio = await prisma.envioOficial.findUnique({ where: { wamid: String(s.id) } });
-  if (!envio) return;
-  const quando = data(s.timestamp, agora);
   const nova = ({ sent: "enviado", delivered: "entregue", read: "lido", failed: "falhou" } as Record<string, "enviado" | "entregue" | "lido" | "falhou">)[s.status];
   if (!nova) return;
-  const proxima = proximaSituacao(envio.situacao as SituacaoEnvioOficial, nova);
-  if (!proxima) return;
-  const dados: Obj = { situacao: proxima };
-  if (proxima === "entregue") dados.entregueEm = quando;
-  if (proxima === "lido") {
-    dados.lidoEm = quando;
-    if (!envio.entregueEm) dados.entregueEm = quando;
+  const quando = data(s.timestamp, agora);
+  // Escrita condicional ao estado lido: se outro status chegou no meio, relê uma vez e reaplica a regra.
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const envio = await prisma.envioOficial.findUnique({ where: { wamid: String(s.id) } });
+    if (!envio) return;
+    const proxima = proximaSituacao(envio.situacao as SituacaoEnvioOficial, nova);
+    if (!proxima) return;
+    const dados: Obj = { situacao: proxima };
+    if (proxima === "entregue") dados.entregueEm = quando;
+    if (proxima === "lido") {
+      dados.lidoEm = quando;
+      if (!envio.entregueEm) dados.entregueEm = quando;
+    }
+    if (proxima === "falhou") {
+      const e = s.errors?.[0];
+      dados.erro = traduzirErroOficial(typeof e?.code === "number" ? e.code : undefined, String(e?.title ?? e?.message ?? ""));
+    }
+    const { count } = await prisma.envioOficial.updateMany({ where: { id: envio.id, situacao: envio.situacao }, data: dados });
+    if (count > 0) return;
   }
-  if (proxima === "falhou") {
-    const e = s.errors?.[0];
-    dados.erro = traduzirErroOficial(typeof e?.code === "number" ? e.code : undefined, String(e?.title ?? e?.message ?? ""));
-  }
-  await prisma.envioOficial.update({ where: { id: envio.id }, data: dados });
 }
 
 function textoDaMensagem(m: Obj): string {
@@ -64,12 +68,26 @@ async function processarMensagem(m: Obj, contatos: Obj[], agora: Date): Promise<
   let contato = await prisma.contatoOficial.findUnique({ where: { telefone } });
   if (!contato) {
     const perfil = contatos.find((c) => c.wa_id === m.from)?.profile?.name ?? contatos[0]?.profile?.name;
-    contato = await prisma.contatoOficial.create({
-      data: { telefone, nome: String(perfil || "Sem nome").slice(0, 150), origem: "manual" },
-    });
+    try {
+      contato = await prisma.contatoOficial.create({
+        data: { telefone, nome: String(perfil || "Sem nome").slice(0, 150), origem: "manual" },
+      });
+    } catch (e) {
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
+      contato = await prisma.contatoOficial.findUnique({ where: { telefone } });
+      if (!contato) throw e;
+    }
   }
   const texto = textoDaMensagem(m);
   const descadastrou = ehDescadastro(texto);
+
+  // Descadastro antes de gravar a resposta: ambos idempotentes, então uma reentrega refaz o que faltou.
+  if (descadastrou) {
+    if (!contato.descadastradoEm) {
+      await prisma.contatoOficial.update({ where: { id: contato.id }, data: { descadastradoEm: agora, motivoDescadastro: "resposta" } });
+    }
+    await prisma.envioOficial.updateMany({ where: { contatoId: contato.id, situacao: "pendente" }, data: { situacao: "cancelado", erro: "Descadastrado." } });
+  }
 
   let envio = m.context?.id ? await prisma.envioOficial.findUnique({ where: { wamid: String(m.context.id) } }) : null;
   if (!envio) {
@@ -88,10 +106,6 @@ async function processarMensagem(m: Obj, contatos: Obj[], agora: Date): Promise<
     throw e;
   }
 
-  if (descadastrou) {
-    await prisma.contatoOficial.update({ where: { id: contato.id }, data: { descadastradoEm: agora, motivoDescadastro: "resposta" } });
-    await prisma.envioOficial.updateMany({ where: { contatoId: contato.id, situacao: "pendente" }, data: { situacao: "cancelado", erro: "Descadastrado." } });
-  }
   return { gravada: true, descadastrou };
 }
 
@@ -111,7 +125,7 @@ export async function aplicarSituacaoModelo(modeloId: string, situacao: Situacao
     data: { situacao: "cancelado", erro: MOTIVO_MODELO },
   });
   for (const d of disparos) {
-    if (d.situacao !== "enviando") continue;
+    if (d.situacao !== "enviando" && d.situacao !== "aprovado") continue;
     const abertos = await prisma.envioOficial.count({ where: { disparoId: d.id, situacao: { in: ["pendente", "enviando"] } } });
     if (abertos === 0) await prisma.disparoOficial.update({ where: { id: d.id }, data: { situacao: "concluido" } });
   }

@@ -13,6 +13,8 @@ const banco = vi.hoisted(() => {
     disparos: [] as Record<string, any>[], // eslint-disable-line @typescript-eslint/no-explicit-any
     config: null as Record<string, any> | null, // eslint-disable-line @typescript-eslint/no-explicit-any
     seq: 0,
+    falharUpdateManyUmaVez: false,
+    contatoCriadoPorOutro: false,
   };
   const casa = (l: Linha, where: Linha): boolean =>
     Object.entries(where).every(([k, v]) => {
@@ -33,6 +35,13 @@ const banco = vi.hoisted(() => {
         return x;
       },
       updateMany: async ({ where, data }: { where: Linha; data: Linha }) => {
+        if (e.falharUpdateManyUmaVez && where.id) {
+          e.falharUpdateManyUmaVez = false;
+          // outro webhook gravou "lido" entre a leitura e a escrita
+          const alvo = e.envios.find((x) => x.id === where.id)!;
+          alvo.situacao = "lido";
+          return { count: 0 };
+        }
         const xs = e.envios.filter((x) => casa(x, where));
         xs.forEach((x) => Object.assign(x, data));
         return { count: xs.length };
@@ -42,6 +51,11 @@ const banco = vi.hoisted(() => {
     contatoOficial: {
       findUnique: async ({ where }: { where: Linha }) => e.contatos.find((x) => casa(x, where)) ?? null,
       create: async ({ data }: { data: Linha }) => {
+        if (e.contatoCriadoPorOutro) {
+          e.contatoCriadoPorOutro = false;
+          e.contatos.push({ id: "cX", descadastradoEm: null, motivoDescadastro: null, ...data });
+          throw new Prisma.PrismaClientKnownRequestError("dup", { code: "P2002", clientVersion: "x" });
+        }
         const c = { id: `c${++e.seq}`, descadastradoEm: null, motivoDescadastro: null, ...data };
         e.contatos.push(c);
         return c;
@@ -126,6 +140,8 @@ beforeEach(() => {
   e.disparos = [];
   e.config = null;
   e.seq = 0;
+  e.falharUpdateManyUmaVez = false;
+  e.contatoCriadoPorOutro = false;
 });
 
 describe("assinaturas", () => {
@@ -169,6 +185,11 @@ describe("status de envio", () => {
     expect(banco.e.envios[0].situacao).toBe("falhou");
     expect(banco.e.envios[0].erro).toBe("Este número não tem WhatsApp.");
   });
+  it("estado mudou entre leitura e escrita: não regride", async () => {
+    banco.e.falharUpdateManyUmaVez = true;
+    await processarWebhook(status("w1", "delivered"), agora);
+    expect(banco.e.envios[0].situacao).toBe("lido");
+  });
   it("wamid desconhecido é ignorado", async () => {
     const r = await processarWebhook(status("zzz", "read"), agora);
     expect(r.status).toBe(200);
@@ -190,6 +211,27 @@ describe("mensagens recebidas", () => {
     banco.e.envios.push({ id: "e5", contatoId: "c9", disparoId: "d1", situacao: "pendente", erro: null, wamid: null });
     await processarWebhook(mensagem({ from: "5562991234567", id: "m2", type: "text", text: { body: "sair" } }), agora);
     expect(banco.e.envios[0]).toMatchObject({ situacao: "cancelado", erro: "Descadastrado." });
+  });
+  it("reentrega de Sair com a resposta já gravada ainda descadastra", async () => {
+    banco.e.contatos.push({ id: "c9", telefone: "5562991234567", nome: "Beto", descadastradoEm: null });
+    banco.e.envios.push({ id: "e5", contatoId: "c9", disparoId: "d1", situacao: "pendente", erro: null, wamid: null });
+    banco.e.respostas.push({ id: "r0", wamid: "m8", contatoId: "c9", texto: "Sair", descadastrou: true });
+    await processarWebhook(mensagem({ from: "5562991234567", id: "m8", type: "text", text: { body: "Sair" } }), agora);
+    expect(banco.e.contatos[0].descadastradoEm).toBeInstanceOf(Date);
+    expect(banco.e.envios[0].situacao).toBe("cancelado");
+    expect(banco.e.respostas).toHaveLength(1);
+  });
+  it("não sobrescreve descadastradoEm existente", async () => {
+    const antes = new Date("2026-01-01T00:00:00Z");
+    banco.e.contatos.push({ id: "c9", telefone: "5562991234567", nome: "Beto", descadastradoEm: antes });
+    await processarWebhook(mensagem({ from: "5562991234567", id: "m9", type: "text", text: { body: "Sair" } }), agora);
+    expect(banco.e.contatos[0].descadastradoEm).toEqual(antes);
+  });
+  it("criação concorrente do contato (P2002) segue com o existente", async () => {
+    banco.e.contatoCriadoPorOutro = true;
+    await processarWebhook(mensagem({ from: "5562991234567", id: "m10", type: "text", text: { body: "oi" } }), agora);
+    expect(banco.e.contatos).toHaveLength(1);
+    expect(banco.e.respostas[0].contatoId).toBe("cX");
   });
   it("a mesma mensagem duas vezes gera uma resposta", async () => {
     const m = mensagem({ from: "5562991234567", id: "m3", type: "text", text: { body: "oi" } });
@@ -239,6 +281,14 @@ describe("modelos", () => {
     expect(banco.e.modelos[0].situacao).toBe("pausado");
     expect(banco.e.envios[0]).toMatchObject({ situacao: "cancelado", erro: "O modelo não está mais aprovado na Meta." });
     expect(banco.e.envios[1].situacao).toBe("enviado");
+    expect(banco.e.disparos[0].situacao).toBe("concluido");
+  });
+  it("disparo aprovado sem pendentes restantes também conclui", async () => {
+    banco.e.modelos[0].situacao = "aprovado";
+    banco.e.disparos.push({ id: "d1", modeloId: "mo1", situacao: "aprovado" });
+    banco.e.envios.push({ id: "a", disparoId: "d1", situacao: "pendente", erro: null });
+    await processarWebhook(modeloStatus("META1", "DISABLED"), agora);
+    expect(banco.e.envios[0].situacao).toBe("cancelado");
     expect(banco.e.disparos[0].situacao).toBe("concluido");
   });
   it("aplicarSituacaoModelo para aprovado não cancela nada", async () => {
