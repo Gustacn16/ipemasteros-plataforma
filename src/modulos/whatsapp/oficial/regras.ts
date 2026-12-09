@@ -60,7 +60,7 @@ export function validarModelo(m: EntradaModelo): string | null {
     const t = m.cabecalhoTexto ?? "";
     if (!t.trim()) return "Escreva o texto do cabeçalho.";
     if (t.length > 60) return "O cabeçalho passa de 60 caracteres.";
-    if (variaveisDoTexto(t).length > 1) return "O cabeçalho aceita no máximo 1 variável.";
+    if (variaveisDoTexto(t).length > 0) return "O cabeçalho de texto não pode ter variáveis.";
   }
   if (m.rodape && m.rodape.length > 60) return "O rodapé passa de 60 caracteres.";
   if (m.botoes.length > 3) return "São permitidos no máximo 3 botões.";

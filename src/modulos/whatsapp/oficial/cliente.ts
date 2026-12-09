@@ -44,7 +44,12 @@ const ORIGEM_GRAPH = new URL(BASE_GRAPH).origin;
 
 export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch = fetch) {
   async function pedir(url: string, init: RequestInit, autorizacao = `Bearer ${config.token}`): Promise<RespostaMeta> {
-    const completa = url.startsWith("https://") ? url : `${BASE_GRAPH}/${url}`;
+    let completa = `${BASE_GRAPH}/${url}`;
+    if (url.startsWith("https://")) {
+      // O token vai no header: só segue endereços absolutos da própria Graph API.
+      if (!URL.canParse(url) || new URL(url).origin !== ORIGEM_GRAPH) throw new ErroMeta("A Meta respondeu com um endereço inesperado.");
+      completa = url;
+    }
     let resposta: Response;
     try {
       resposta = await fetchFn(completa, {
@@ -108,10 +113,6 @@ export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch
           saida.push({ metaId: t.id, nome: t.name, situacao: t.status, motivo });
         }
         proxima = (r.paging as { next?: string } | undefined)?.next;
-        // O token vai no header de cada página: só segue endereços da própria Graph API.
-        if (proxima && (!URL.canParse(proxima) || new URL(proxima).origin !== ORIGEM_GRAPH)) {
-          throw new ErroMeta("A Meta respondeu com um endereço de página inesperado.");
-        }
       }
       return saida;
     },
@@ -140,7 +141,6 @@ export function corpoModeloMeta(m: ModeloOficial & { midia: { handleExemplo: str
   const componentes: Record<string, unknown>[] = [];
   if (m.cabecalho === "texto" && m.cabecalhoTexto) {
     const c: Record<string, unknown> = { type: "HEADER", format: "TEXT", text: m.cabecalhoTexto };
-    if (m.cabecalhoTexto.includes("{{1}}")) c.example = { header_text: [exemplos[0]] };
     componentes.push(c);
   } else if (m.cabecalho === "imagem" || m.cabecalho === "video") {
     const c: Record<string, unknown> = { type: "HEADER", format: m.cabecalho === "imagem" ? "IMAGE" : "VIDEO" };

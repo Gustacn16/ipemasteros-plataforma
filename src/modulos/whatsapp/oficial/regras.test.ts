@@ -59,6 +59,12 @@ describe("validarModelo", () => {
     ];
     expect(validarModelo({ ...valido, botoes })).toContain("mesmo tipo");
   });
+  it("cabeçalho de texto não aceita variáveis", () => {
+    expect(validarModelo({ ...valido, cabecalho: "texto", cabecalhoTexto: "Oi {{1}}" })).toBe(
+      "O cabeçalho de texto não pode ter variáveis.",
+    );
+  });
+
   it("exige exemplo para cada variável", () => {
     expect(validarModelo({ ...valido, exemplos: ["Maria"] })).toContain("exemplo");
   });

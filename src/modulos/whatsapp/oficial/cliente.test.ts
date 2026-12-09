@@ -125,6 +125,18 @@ describe("subirExemplo", () => {
   });
 });
 
+describe("subirExemplo com sessão fora da Graph", () => {
+  it("rejeita e não chama a terceira vez", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(json({ id: "APP1" }))
+      .mockResolvedValueOnce(json({ id: "https://evil.example/x" }));
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    await expect(c.subirExemplo(new Uint8Array([1]), "image/png")).rejects.toThrow("A Meta respondeu com um endereço inesperado.");
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("traduzirErroOficial", () => {
   it("traduz códigos conhecidos e o resto", () => {
     expect(traduzirErroOficial(190, "")).toBe("O token da Meta venceu ou foi revogado.");
@@ -167,7 +179,7 @@ describe("corpoModeloMeta", () => {
       ...base,
       categoria: "marketing",
       cabecalho: "texto",
-      cabecalhoTexto: "Oi {{1}}",
+      cabecalhoTexto: "Oi",
       corpo: "Sem variável",
       exemplos: ["Ana"],
       rodape: "Rod",
@@ -176,7 +188,7 @@ describe("corpoModeloMeta", () => {
     } as never) as { category: string; components: unknown[] };
     expect(r.category).toBe("MARKETING");
     expect(r.components).toEqual([
-      { type: "HEADER", format: "TEXT", text: "Oi {{1}}", example: { header_text: ["Ana"] } },
+      { type: "HEADER", format: "TEXT", text: "Oi" },
       { type: "BODY", text: "Sem variável" },
       { type: "FOOTER", text: "Rod" },
       { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Não quero receber" }] },
