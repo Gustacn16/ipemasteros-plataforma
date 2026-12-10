@@ -109,7 +109,9 @@ describe("listarModelos com código 100", () => {
       .mockResolvedValueOnce(json({ error: { code: 100, message: "Invalid parameter" } }, 400))
       .mockResolvedValueOnce(json({ data: [{ id: "M1", name: "a", status: "APPROVED" }] }));
     const c = criarClienteOficial(config, f as unknown as typeof fetch);
-    expect(await c.listarModelos()).toEqual([{ metaId: "M1", nome: "a", situacao: "APPROVED", motivo: null }]);
+    expect(await c.listarModelos()).toEqual([{ metaId: "M1", nome: "a", situacao: "APPROVED", motivo: null, categoria: null }]);
+    expect(String(f.mock.calls[0][0])).toContain("category");
+    expect(String(f.mock.calls[1][0])).toContain("category");
     expect(String(f.mock.calls[2][0])).toContain("fields=id,name,status");
     expect(String(f.mock.calls[2][0])).not.toContain("limit");
   });
@@ -153,16 +155,16 @@ describe("listarModelos", () => {
     const f = vi
       .fn()
       .mockResolvedValueOnce(
-        json({ data: [{ id: "1", name: "a", status: "APPROVED" }], paging: { next: `${BASE_GRAPH}/W1/message_templates?after=x` } }),
+        json({ data: [{ id: "1", name: "a", status: "APPROVED", category: "MARKETING" }], paging: { next: `${BASE_GRAPH}/W1/message_templates?after=x` } }),
       )
       .mockResolvedValueOnce(json({ data: [{ id: "2", name: "b", status: "REJECTED", rejected_reason: "ABUSIVE" }] }));
     const c = criarClienteOficial(config, f as unknown as typeof fetch);
     expect(await c.listarModelos()).toEqual([
-      { metaId: "1", nome: "a", situacao: "APPROVED", motivo: null },
-      { metaId: "2", nome: "b", situacao: "REJECTED", motivo: "ABUSIVE" },
+      { metaId: "1", nome: "a", situacao: "APPROVED", motivo: null, categoria: "marketing" },
+      { metaId: "2", nome: "b", situacao: "REJECTED", motivo: "ABUSIVE", categoria: null },
     ]);
     expect((f.mock.calls[0] as unknown as [string])[0]).toBe(
-      `${BASE_GRAPH}/W1/message_templates?fields=id,name,status,rejected_reason&limit=100`,
+      `${BASE_GRAPH}/W1/message_templates?fields=id,name,status,category,rejected_reason&limit=100`,
     );
   });
   it("rejeita paging.next de outra origem", async () => {

@@ -4,18 +4,30 @@ import { formatarDataHora } from "@/lib/datas";
 import { exigirPermissaoPagina } from "@/lib/sessao";
 import { AbasWhatsapp } from "@/modulos/whatsapp/componentes/abas-whatsapp";
 import { NovoModelo, SincronizarModelos } from "@/modulos/whatsapp/componentes/form-modelo";
-import { ListaModelos } from "@/modulos/whatsapp/componentes/oficial-modelos";
+import { ListaModelos, type FiltroModelos } from "@/modulos/whatsapp/componentes/oficial-modelos";
 import { estadoModelos, listarModelos } from "@/modulos/whatsapp/oficial/modelos";
 
 export const metadata: Metadata = { title: "Modelos da API oficial — IPEMaster OS" };
 export const dynamic = "force-dynamic";
 
-export default async function PaginaModelos() {
+const SITUACOES = ["rascunho", "em_analise", "aprovado", "recusado", "pausado", "desativado"] as const;
+
+export default async function PaginaModelos({
+  searchParams,
+}: {
+  searchParams: Promise<{ busca?: string; categoria?: string; situacao?: string }>;
+}) {
   const usuario = await exigirPermissaoPagina("whatsapp:oficial");
+  const p = await searchParams;
+  const filtro: FiltroModelos = {
+    busca: (p.busca ?? "").trim().slice(0, 100),
+    categoria: p.categoria === "marketing" || p.categoria === "utilidade" ? p.categoria : "",
+    situacao: SITUACOES.find((s) => s === p.situacao) ?? "",
+  };
   const [modelos, estado] = await Promise.all([listarModelos(usuario), estadoModelos(usuario)]);
 
   return (
-    <div className="grid max-w-5xl gap-6">
+    <div className="grid max-w-6xl gap-6">
       <CabecalhoPagina
         titulo="Modelos da API oficial"
         descricao="Mensagens aprovadas pela Meta, usadas nos disparos. Depois de enviado, o modelo só muda com a resposta da Meta."
@@ -33,7 +45,7 @@ export default async function PaginaModelos() {
           {estado.sincronizadoEm ? `Sincronizado em ${formatarDataHora(estado.sincronizadoEm)}` : "Ainda não sincronizado"}
         </span>
       </div>
-      <ListaModelos modelos={modelos} />
+      <ListaModelos modelos={modelos} filtro={filtro} />
     </div>
   );
 }

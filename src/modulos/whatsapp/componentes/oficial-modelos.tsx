@@ -1,82 +1,195 @@
+import Link from "next/link";
 import { FileTextIcon } from "lucide-react";
+import { cn } from "cn";
 import { EstadoVazio } from "@/componentes/estado-vazio";
-import { Badge } from "@/componentes/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/componentes/ui/card";
+import { Button } from "@/componentes/ui/button";
+import { Input } from "@/componentes/ui/input";
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/componentes/ui/table";
 import type { SituacaoModeloOficial } from "@/generated/prisma/client";
+import { formatarDataHora } from "@/lib/datas";
 import type { ModeloNaTela } from "../oficial/modelos";
-import { FormModelo } from "./form-modelo";
-import { PreviaModelo } from "./previa-modelo";
+import { LinhaModelo } from "./linha-modelo";
+import { ROTULO_SITUACAO } from "./rotulos-modelo";
 
-const ROTULO: Record<SituacaoModeloOficial, string> = {
-  rascunho: "Rascunho",
-  em_analise: "Em análise",
-  aprovado: "Aprovado",
-  recusado: "Recusado",
-  pausado: "Pausado",
-  desativado: "Desativado",
+export type FiltroModelos = {
+  busca: string;
+  categoria: "" | "marketing" | "utilidade";
+  situacao: "" | SituacaoModeloOficial;
 };
 
-function variante(s: SituacaoModeloOficial) {
-  if (s === "aprovado") return "default" as const;
-  if (s === "recusado" || s === "desativado") return "destructive" as const;
-  if (s === "pausado") return "outline" as const;
-  return "secondary" as const;
+const CONTADORES: [SituacaoModeloOficial, string][] = [
+  ["aprovado", "Aprovados"],
+  ["em_analise", "Em análise"],
+  ["recusado", "Recusados"],
+  ["rascunho", "Rascunhos"],
+  ["pausado", "Pausados"],
+  ["desativado", "Desativados"],
+];
+
+function endereco(f: FiltroModelos, mudanca: Partial<FiltroModelos>): string {
+  const novo = { ...f, ...mudanca };
+  const q = new URLSearchParams();
+  if (novo.busca) q.set("busca", novo.busca);
+  if (novo.categoria) q.set("categoria", novo.categoria);
+  if (novo.situacao) q.set("situacao", novo.situacao);
+  const texto = q.toString();
+  return texto ? `/whatsapp/modelos?${texto}` : "/whatsapp/modelos";
 }
 
-/** Cartões dos modelos. Só o formulário (nos modelos editáveis) roda no cliente. */
-export function ListaModelos({ modelos }: { modelos: ModeloNaTela[] }) {
+const CLASSE_PILULA =
+  "rounded-full border px-3 py-1 text-sm whitespace-nowrap transition-colors";
+
+/** Tabela dos modelos, no estilo do Gerenciador da Meta, com contadores e filtros por endereço. */
+export function ListaModelos({
+  modelos,
+  filtro,
+}: {
+  modelos: ModeloNaTela[];
+  filtro: FiltroModelos;
+}) {
   if (modelos.length === 0) {
-    return <EstadoVazio icone={FileTextIcon} titulo="Nenhum modelo" descricao='Use "Novo modelo" para criar o primeiro.' />;
+    return (
+      <EstadoVazio
+        icone={FileTextIcon}
+        titulo="Nenhum modelo"
+        descricao='Use "Novo modelo" para criar o primeiro.'
+      />
+    );
   }
+  const busca = filtro.busca.toLowerCase();
+  const visiveis = modelos.filter(
+    (m) =>
+      (!busca || m.nome.toLowerCase().includes(busca)) &&
+      (!filtro.categoria || m.categoria === filtro.categoria) &&
+      (!filtro.situacao || m.situacao === filtro.situacao),
+  );
+  const filtrando = Boolean(
+    filtro.busca || filtro.categoria || filtro.situacao,
+  );
   return (
     <div className="grid gap-4">
-      {modelos.map((m) => {
-        const editavel = m.situacao === "rascunho" || m.situacao === "recusado";
-        return (
-          <Card key={m.id}>
-            <CardHeader>
-              <div className="flex flex-wrap items-center gap-2">
-                <CardTitle>{m.nome}</CardTitle>
-                <Badge variant="outline">{m.categoria === "marketing" ? "Marketing" : "Utilidade"}</Badge>
-                <Badge variant={variante(m.situacao)}>{ROTULO[m.situacao]}</Badge>
-                {m.sugestao && <Badge variant="outline">Sugestão</Badge>}
-              </div>
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              {m.situacao === "recusado" && m.motivo && (
-                <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">
-                  Motivo da recusa: {m.motivo}
-                </p>
+      <div
+        className="flex flex-wrap items-center gap-2"
+        aria-label="Filtrar por situação"
+      >
+        {CONTADORES.map(([s, rotulo]) => {
+          const total = modelos.filter((m) => m.situacao === s).length;
+          const ativo = filtro.situacao === s;
+          if (total === 0 && !ativo) return null;
+          return (
+            <Link
+              key={s}
+              href={endereco(filtro, { situacao: ativo ? "" : s })}
+              aria-current={ativo ? "true" : undefined}
+              className={cn(
+                CLASSE_PILULA,
+                ativo
+                  ? "border-foreground bg-foreground text-background"
+                  : "hover:bg-muted",
               )}
-              {editavel ? (
-                <details>
-                  <summary className="cursor-pointer text-sm underline-offset-4 hover:underline">Ver e editar</summary>
-                  <div className="mt-3">
-                    <FormModelo
-                      modelo={{
-                        id: m.id,
-                        nome: m.nome,
-                        categoria: m.categoria,
-                        cabecalho: m.cabecalho,
-                        cabecalhoTexto: m.cabecalhoTexto,
-                        midiaId: m.midiaId,
-                        midiaNome: m.midiaNome,
-                        corpo: m.corpo,
-                        exemplos: m.exemplos,
-                        rodape: m.rodape,
-                        botoes: m.botoes,
-                        nomeTravado: m.enviadoParaAprovacaoEm !== null,
-                      }}
-                    />
-                  </div>
-                </details>
-              ) : (
-                <PreviaModelo dados={m} />
+            >
+              {rotulo} {total}
+            </Link>
+          );
+        })}
+        {filtrando && (
+          <Link
+            href="/whatsapp/modelos"
+            className="text-sm underline-offset-4 hover:underline"
+          >
+            Limpar filtros
+          </Link>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <form action="/whatsapp/modelos" className="flex items-center gap-2">
+          {filtro.categoria && (
+            <input type="hidden" name="categoria" value={filtro.categoria} />
+          )}
+          {filtro.situacao && (
+            <input type="hidden" name="situacao" value={filtro.situacao} />
+          )}
+          <Input
+            name="busca"
+            defaultValue={filtro.busca}
+            placeholder="Buscar pelo nome"
+            aria-label="Buscar pelo nome"
+            className="w-56"
+          />
+          <Button type="submit" variant="outline">
+            Buscar
+          </Button>
+        </form>
+        <div
+          className="flex items-center gap-2"
+          aria-label="Filtrar por categoria"
+        >
+          {(
+            [
+              ["", "Todas as categorias"],
+              ["marketing", "Marketing"],
+              ["utilidade", "Utilidade"],
+            ] as const
+          ).map(([valor, rotulo]) => (
+            <Link
+              key={valor}
+              href={endereco(filtro, { categoria: valor })}
+              aria-current={filtro.categoria === valor ? "true" : undefined}
+              className={cn(
+                CLASSE_PILULA,
+                filtro.categoria === valor
+                  ? "border-foreground bg-foreground text-background"
+                  : "hover:bg-muted",
               )}
-            </CardContent>
-          </Card>
-        );
-      })}
+            >
+              {rotulo}
+            </Link>
+          ))}
+        </div>
+      </div>
+      {visiveis.length === 0 ? (
+        <EstadoVazio
+          icone={FileTextIcon}
+          titulo="Nenhum modelo com esse filtro"
+          descricao="Tire um filtro ou mude a busca."
+        />
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nome</TableHead>
+                <TableHead>Categoria</TableHead>
+                <TableHead>Situação</TableHead>
+                <TableHead>Cabeçalho</TableHead>
+                <TableHead>Última atualização</TableHead>
+                <TableHead>
+                  <span className="sr-only">Ações</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visiveis.map((m) => (
+                <LinhaModelo
+                  key={m.id}
+                  modelo={m}
+                  atualizadoEm={formatarDataHora(m.atualizadoEm)}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      <p className="text-muted-foreground text-xs">
+        Situações: {Object.values(ROTULO_SITUACAO).join(", ")}. Mostrando{" "}
+        {visiveis.length} de {modelos.length}.
+      </p>
     </div>
   );
 }

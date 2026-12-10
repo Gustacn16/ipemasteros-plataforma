@@ -2515,6 +2515,8 @@ model ModeloOficial {
   metaId                 String?                @unique @map("meta_id") @db.VarChar(64)
   sugestao               Boolean                @default(false)
   enviadoParaAprovacaoEm DateTime?              @map("enviado_para_aprovacao_em")
+  /// Quando a sincronização viu a Meta mudar a categoria; some ao reenviar o modelo.
+  categoriaMudouEm       DateTime?              @map("categoria_mudou_em")
   criadoPorId            String?                @map("criado_por_id")
   criadoEm               DateTime               @default(now()) @map("criado_em")
   atualizadoEm           DateTime               @updatedAt @map("atualizado_em")

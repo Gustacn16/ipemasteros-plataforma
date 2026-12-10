@@ -25,6 +25,8 @@ export type ModeloNaTela = EntradaModelo & {
   motivo: string | null;
   sugestao: boolean;
   enviadoParaAprovacaoEm: Date | null;
+  categoriaMudouEm: Date | null;
+  atualizadoEm: Date;
 };
 
 function exigir(ator: UsuarioAtual) {
@@ -56,6 +58,8 @@ function paraTela(m: LinhaModelo): ModeloNaTela {
     motivo: m.motivo,
     sugestao: m.sugestao,
     enviadoParaAprovacaoEm: m.enviadoParaAprovacaoEm,
+    categoriaMudouEm: m.categoriaMudouEm,
+    atualizadoEm: m.atualizadoEm,
   };
 }
 
@@ -199,7 +203,7 @@ export async function enviarParaAprovacao(ator: UsuarioAtual, id: string): Promi
   const situacao = situacaoDaMeta(resposta.situacao) ?? "em_analise";
   const r = await prisma.modeloOficial.updateMany({
     where: { id, situacao: "rascunho" },
-    data: { situacao, metaId: resposta.metaId || null, enviadoParaAprovacaoEm: new Date(), motivo: null },
+    data: { situacao, metaId: resposta.metaId || null, enviadoParaAprovacaoEm: new Date(), motivo: null, categoriaMudouEm: null },
   });
   if (r.count === 0) throw new ErroNegocio("Este modelo já mudou. Atualize a página.");
   await registrarAuditoria({
@@ -226,6 +230,11 @@ export async function sincronizarModelos(agora: Date): Promise<{ atualizados: nu
     let mudou = false;
     if (local.metaId !== r.metaId) {
       await prisma.modeloOficial.update({ where: { id: local.id }, data: { metaId: r.metaId } });
+      mudou = true;
+    }
+    // A Meta é quem manda na categoria: se ela reclassificou, guarda a nova e a data do aviso.
+    if (r.categoria && r.categoria !== local.categoria && local.situacao !== "rascunho") {
+      await prisma.modeloOficial.update({ where: { id: local.id }, data: { categoria: r.categoria, categoriaMudouEm: agora } });
       mudou = true;
     }
     // Em rascunho o modelo está sendo corrigido aqui: a situação antiga da Meta não desfaz a edição.

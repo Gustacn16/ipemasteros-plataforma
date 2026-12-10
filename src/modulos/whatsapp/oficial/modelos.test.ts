@@ -14,7 +14,7 @@ const banco = vi.hoisted(() => {
     config: null as Record<string, any> | null, // eslint-disable-line @typescript-eslint/no-explicit-any
     seq: 0,
     chamadas: [] as string[],
-    meta: [] as { metaId: string; nome: string; situacao: string; motivo: string | null }[],
+    meta: [] as { metaId: string; nome: string; situacao: string; motivo: string | null; categoria?: "utilidade" | "marketing" | null }[],
     erroCriar: null as unknown,
   };
   const com = (m: Record<string, any>) => ({ ...m, midia: estado.midias.find((x) => x.id === m.midiaId) ?? null }); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -187,12 +187,12 @@ describe("enviarParaAprovacao", () => {
   });
   it("recusado, corrigido e reenviado → edita o modelo da Meta em vez de criar outro", async () => {
     const { id } = await salvarModelo(gestor, valido);
-    Object.assign(banco.estado.modelos[0], { situacao: "recusado", metaId: "meta-1", enviadoParaAprovacaoEm: new Date(), motivo: "INVALID_FORMAT" });
+    Object.assign(banco.estado.modelos[0], { situacao: "recusado", metaId: "meta-1", enviadoParaAprovacaoEm: new Date(), motivo: "INVALID_FORMAT", categoriaMudouEm: new Date() });
     await salvarModelo(gestor, { ...valido, id, corpo: "Oi, {{1}}!" });
     expect(banco.estado.modelos[0]).toMatchObject({ situacao: "rascunho", metaId: "meta-1" });
     await enviarParaAprovacao(gestor, id);
     expect(banco.estado.chamadas).toEqual(["editarModelo:meta-1:UTILITY"]);
-    expect(banco.estado.modelos[0]).toMatchObject({ situacao: "em_analise", metaId: "meta-1", motivo: null });
+    expect(banco.estado.modelos[0]).toMatchObject({ situacao: "em_analise", metaId: "meta-1", motivo: null, categoriaMudouEm: null });
   });
   it("exige rascunho", async () => {
     const { id } = await salvarModelo(gestor, valido);
@@ -215,6 +215,31 @@ describe("sincronizarModelos", () => {
     expect(await sincronizarModelos(agora)).toEqual({ atualizados: 1 });
     expect(banco.estado.modelos.find((m) => m.id === id)?.situacao).toBe("aprovado");
     expect(banco.estado.config?.modelosSincronizadosEm).toEqual(agora);
+  });
+  it("a Meta reclassificou: grava a categoria da Meta e a data, e conta como atualizado", async () => {
+    await salvarModelo(gestor, valido);
+    Object.assign(banco.estado.modelos[0], { situacao: "aprovado", metaId: "meta-1", enviadoParaAprovacaoEm: new Date() });
+    banco.estado.meta = [{ metaId: "meta-1", nome: "meu_modelo", situacao: "APPROVED", motivo: null, categoria: "marketing" }];
+    const agora = new Date("2026-12-10T15:00:00Z");
+    expect(await sincronizarModelos(agora)).toEqual({ atualizados: 1 });
+    expect(banco.estado.modelos[0]).toMatchObject({ categoria: "marketing", categoriaMudouEm: agora });
+    expect(await sincronizarModelos(new Date())).toEqual({ atualizados: 0 });
+  });
+  it("remoto sem categoria ou com a mesma categoria não mexe", async () => {
+    await salvarModelo(gestor, valido);
+    Object.assign(banco.estado.modelos[0], { situacao: "aprovado", metaId: "meta-1", enviadoParaAprovacaoEm: new Date() });
+    banco.estado.meta = [{ metaId: "meta-1", nome: "meu_modelo", situacao: "APPROVED", motivo: null, categoria: null }];
+    expect(await sincronizarModelos(new Date())).toEqual({ atualizados: 0 });
+    banco.estado.meta = [{ metaId: "meta-1", nome: "meu_modelo", situacao: "APPROVED", motivo: null, categoria: "utilidade" }];
+    expect(await sincronizarModelos(new Date())).toEqual({ atualizados: 0 });
+    expect(banco.estado.modelos[0].categoriaMudouEm).toBeUndefined();
+  });
+  it("rascunho sendo editado aqui não é reclassificado pela Meta", async () => {
+    await salvarModelo(gestor, valido);
+    Object.assign(banco.estado.modelos[0], { situacao: "rascunho", metaId: "meta-1", enviadoParaAprovacaoEm: new Date() });
+    banco.estado.meta = [{ metaId: "meta-1", nome: "meu_modelo", situacao: "REJECTED", motivo: null, categoria: "marketing" }];
+    expect(await sincronizarModelos(new Date())).toEqual({ atualizados: 0 });
+    expect(banco.estado.modelos[0].categoria).toBe("utilidade");
   });
   it("recusado sendo corrigido (rascunho com metaId) não volta a recusado", async () => {
     await salvarModelo(gestor, valido);
