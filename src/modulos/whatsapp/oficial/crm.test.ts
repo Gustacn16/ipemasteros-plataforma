@@ -17,6 +17,7 @@ const banco = vi.hoisted(() => {
     envios: [] as L[],
     respostas: [] as L[],
     auditorias: [] as L[],
+    wheres: [] as L[],
     seq: 0,
   };
 
@@ -51,7 +52,7 @@ const banco = vi.hoisted(() => {
     const disparo = envio ? estado.disparos.find((d) => d.id === envio.disparoId) : null;
     return { ...r, envio: envio ? { ...envio, disparo } : null };
   };
-  const montar = (c: L) => ({
+  const montar = (c: L, incluir?: L) => ({
     ...c,
     tagsCrm: estado.ligacoes.filter((l) => l.contatoId === c.id).map((l) => ({ tag: estado.tags.find((t) => t.id === l.tagId) })),
     responsavel: (() => {
@@ -59,18 +60,19 @@ const banco = vi.hoisted(() => {
       return u ? { id: u.id, nome: u.nome } : null;
     })(),
     respostas: estado.respostas
-      .filter((r) => r.contatoId === c.id)
+      .filter((r) => r.contatoId === c.id && casa(r, incluir?.respostas?.where, "resposta"))
       .sort((a, b) => b.recebidaEm.getTime() - a.recebidaEm.getTime())
       .map(comEnvio),
   });
 
   const prisma = {
     contatoOficial: {
-      findMany: async ({ where, take }: L) => {
+      findMany: async ({ where, take, include }: L) => {
+        estado.wheres.push(where);
         const l = estado.contatos
           .filter((c) => casa({ ...c, respostas: undefined }, where, "contato"))
           .sort((a, b) => (b.ultimaRespostaEm?.getTime() ?? 0) - (a.ultimaRespostaEm?.getTime() ?? 0))
-          .map(montar);
+          .map((c) => montar(c, include));
         return take ? l.slice(0, take) : l;
       },
       count: async ({ where }: L) => estado.contatos.filter((c) => casa(c, where, "contato")).length,
@@ -169,6 +171,7 @@ beforeEach(() => {
     { id: "r3", contatoId: "c3", envioId: "e5", texto: "ok", descadastrou: false, recebidaEm: hora(9) },
   ];
   e.auditorias = [];
+  e.wheres = [];
   e.seq = 0;
 });
 
@@ -207,6 +210,39 @@ describe("quadroCrm", () => {
     const q = await crm.quadroCrm(gestor, { disparoId: "d1" });
     // c3 recebeu o d1 mas só respondeu ao d2; c4 recebeu e não respondeu
     expect(Object.values(q.colunas).flat().map((c) => c.contatoId).sort()).toEqual(["c1", "c2"]);
+  });
+
+  it("com filtro de disparo, campanha e última resposta são daquele disparo", async () => {
+    // c3 respondeu ao d2 às 9h; passa a ter resposta mais recente ao d1
+    banco.estado.respostas.push({ id: "r10", contatoId: "c3", envioId: "e3", texto: "depois", descadastrou: false, recebidaEm: hora(15) });
+    const geral = (await crm.quadroCrm(gestor, {})).colunas.resolvida[0]!;
+    expect(geral.campanha?.disparoId).toBe("d1");
+    const d2 = (await crm.quadroCrm(gestor, { disparoId: "d2" })).colunas.resolvida[0]!;
+    expect(d2.campanha).toEqual({ disparoId: "d2", nome: "Aviso" });
+    expect(d2.ultimaResposta?.texto).toBe("ok");
+  });
+
+  it("monta o where com disparo, tag e desde; busca de nome não procura telefone", async () => {
+    const desde = hora(8);
+    await crm.quadroCrm(gestor, { disparoId: "d1", tagId: "t1", desde });
+    expect(banco.estado.wheres[0]).toEqual({
+      AND: [
+        { respostas: { some: { envio: { disparoId: "d1" } } } },
+        { tagsCrm: { some: { tagId: "t1" } } },
+        { ultimaRespostaEm: { gte: desde } },
+      ],
+      etapaCrm: "nova",
+    });
+    banco.estado.wheres = [];
+    await crm.quadroCrm(gestor, { busca: "Ana 12" });
+    expect(banco.estado.wheres[0]!.AND[0].OR).toEqual([{ nome: { contains: "Ana 12" } }]);
+    banco.estado.wheres = [];
+    await crm.quadroCrm(gestor, { busca: "(62) 9912" });
+    expect(banco.estado.wheres[0]!.AND[0].OR).toHaveLength(2);
+  });
+
+  it("limite inválido usa o padrão", async () => {
+    await expect(crm.quadroCrm(gestor, { limite: Number.NaN })).resolves.toBeDefined();
   });
 
   it("filtra por tag, responsável e busca por telefone ou nome", async () => {
@@ -287,6 +323,11 @@ describe("tags", () => {
     expect(c.cor).not.toBe(a.cor);
     for (let i = 0; i < 7; i++) await crm.adicionarTagCrm(gestor, "c1", `t${i}`);
     expect(banco.estado.tags[8]!.cor).toBe(banco.estado.tags[0]!.cor);
+  });
+
+  it("id inválido dá ErroNegocio", async () => {
+    await expect(crm.moverEtapaCrm(gestor, "", "nova")).rejects.toBeInstanceOf(ErroNegocio);
+    await expect(crm.removerTagCrm(gestor, "c1", "x".repeat(41))).rejects.toBeInstanceOf(ErroNegocio);
   });
 
   it("recusa nome vazio ou com 31 caracteres", async () => {

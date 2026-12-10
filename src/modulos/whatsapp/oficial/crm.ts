@@ -13,6 +13,7 @@ const LIMITE_PADRAO = 50;
 const MAX_NOTA = 1000;
 const MAX_TAG = 30;
 const MAX_HISTORICO = 100;
+const MSG_TAG_REPETIDA = "Já existe uma tag com esse nome.";
 
 /** Etapas na ordem das colunas do quadro. */
 export const ETAPAS_CRM: EtapaCrm[] = ["nova", "em_atendimento", "resolvida", "sem_interesse", "saiu"];
@@ -47,22 +48,33 @@ function exigir(ator: UsuarioAtual) {
 }
 
 const esquemaId = z.string().min(1).max(40);
+
+/** Valida um id vindo de fora; id inválido vira ErroNegocio (não ZodError). */
+function idValido(valor: string): string {
+  const r = esquemaId.safeParse(valor);
+  if (!r.success) throw new ErroNegocio("Identificador inválido.");
+  return r.data;
+}
 const esquemaEtapa = z.enum(["nova", "em_atendimento", "resolvida", "sem_interesse", "saiu"]);
 
 // ---------- quadro ----------
 
-const incluirCartao = {
+function incluirCartao(disparoId?: string) {
+  return {
   tagsCrm: { include: { tag: true } },
   responsavel: { select: { id: true, nome: true } },
   // Só a resposta mais recente interessa para o texto e a campanha do cartão.
+  // Com filtro de campanha, a resposta/campanha do cartão é a mais recente DAQUELE disparo.
   respostas: {
+    ...(disparoId ? { where: { envio: { disparoId } } } : {}),
     orderBy: { recebidaEm: "desc" },
     take: 1,
     include: { envio: { select: { disparo: { select: { id: true, titulo: true } } } } },
   },
-} satisfies Prisma.ContatoOficialInclude;
+  } satisfies Prisma.ContatoOficialInclude;
+}
 
-type ContatoComCartao = Prisma.ContatoOficialGetPayload<{ include: typeof incluirCartao }>;
+type ContatoComCartao = Prisma.ContatoOficialGetPayload<{ include: ReturnType<typeof incluirCartao> }>;
 
 function paraCartao(c: ContatoComCartao): CartaoCrm {
   const r = c.respostas[0];
@@ -86,11 +98,12 @@ function ondeDosFiltros(f: FiltrosCrm): Prisma.ContatoOficialWhereInput {
   if (f.tagId) e.push({ tagsCrm: { some: { tagId: f.tagId } } });
   if (f.responsavelId) e.push({ responsavelId: f.responsavelId });
   if (f.desde) e.push({ ultimaRespostaEm: { gte: f.desde } });
-  const busca = f.busca?.trim();
+  const busca = f.busca?.trim().slice(0, 100);
   if (busca) {
     const digitos = busca.replace(/\D/g, "");
     const ou: Prisma.ContatoOficialWhereInput[] = [{ nome: { contains: busca } }];
-    if (digitos) ou.push({ telefone: { contains: digitos } });
+    // Só procura no telefone se a busca parece um telefone (dígitos e pontuação).
+    if (digitos && /^[\d\s()+-]+$/.test(busca)) ou.push({ telefone: { contains: digitos } });
     e.push({ OR: ou });
   }
   return { AND: e };
@@ -101,13 +114,14 @@ export async function quadroCrm(
   filtros: FiltrosCrm,
 ): Promise<{ colunas: Record<EtapaCrm, CartaoCrm[]>; totais: Record<EtapaCrm, number> }> {
   exigir(ator);
-  const limite = Math.min(Math.max(Math.floor(filtros.limite ?? LIMITE_PADRAO), 1), 500);
+  const pedido = Number.isFinite(filtros.limite) ? Math.floor(filtros.limite!) : LIMITE_PADRAO;
+  const limite = Math.min(Math.max(pedido, 1), 500);
   const base = ondeDosFiltros(filtros);
   const porEtapa = await Promise.all(
     ETAPAS_CRM.map(async (etapa) => {
       const where: Prisma.ContatoOficialWhereInput = { ...base, etapaCrm: etapa };
       const [contatos, total] = await Promise.all([
-        prisma.contatoOficial.findMany({ where, include: incluirCartao, orderBy: { ultimaRespostaEm: "desc" }, take: limite }),
+        prisma.contatoOficial.findMany({ where, include: incluirCartao(filtros.disparoId), orderBy: { ultimaRespostaEm: "desc" }, take: limite }),
         prisma.contatoOficial.count({ where }),
       ]);
       return { etapa, cartoes: contatos.map(paraCartao), total };
@@ -131,11 +145,11 @@ export async function detalheContatoCrm(
   respostas: { texto: string; recebidaEm: Date; campanha: string | null; descadastrou: boolean }[];
 }> {
   exigir(ator);
-  const id = esquemaId.parse(contatoId);
+  const id = idValido(contatoId);
   const c = await prisma.contatoOficial.findUnique({
     where: { id },
     include: {
-      ...incluirCartao,
+      ...incluirCartao(),
       respostas: {
         orderBy: { recebidaEm: "desc" },
         take: MAX_HISTORICO,
@@ -173,8 +187,10 @@ async function contatoDoCrm(id: string) {
 
 export async function moverEtapaCrm(ator: UsuarioAtual, contatoId: string, etapa: EtapaCrm): Promise<void> {
   exigir(ator);
-  const id = esquemaId.parse(contatoId);
-  const nova = esquemaEtapa.parse(etapa);
+  const id = idValido(contatoId);
+  const e = esquemaEtapa.safeParse(etapa);
+  if (!e.success) throw new ErroNegocio("Etapa inválida.");
+  const nova = e.data;
   const c = await contatoDoCrm(id);
   if (c.etapaCrm === nova) return;
   await prisma.$transaction(async (tx) => {
@@ -188,8 +204,8 @@ export async function moverEtapaCrm(ator: UsuarioAtual, contatoId: string, etapa
 
 export async function definirResponsavelCrm(ator: UsuarioAtual, contatoId: string, usuarioId: string | null): Promise<void> {
   exigir(ator);
-  const id = esquemaId.parse(contatoId);
-  const novo = usuarioId === null ? null : esquemaId.parse(usuarioId);
+  const id = idValido(contatoId);
+  const novo = usuarioId === null ? null : idValido(usuarioId);
   const c = await contatoDoCrm(id);
   if (novo) {
     const u = await prisma.usuario.findUnique({ where: { id: novo }, select: { id: true, ativo: true } });
@@ -207,7 +223,7 @@ export async function definirResponsavelCrm(ator: UsuarioAtual, contatoId: strin
 
 export async function salvarNotaCrm(ator: UsuarioAtual, contatoId: string, nota: string): Promise<void> {
   exigir(ator);
-  const id = esquemaId.parse(contatoId);
+  const id = idValido(contatoId);
   const texto = z.string().trim().max(MAX_NOTA, `A nota pode ter no máximo ${MAX_NOTA} caracteres.`).safeParse(nota);
   if (!texto.success) throw new ErroNegocio(texto.error.issues[0]?.message ?? "Nota inválida.");
   await contatoDoCrm(id);
@@ -235,7 +251,7 @@ const igual = (a: string, b: string) => a.toLocaleLowerCase("pt-BR") === b.toLoc
 
 export async function adicionarTagCrm(ator: UsuarioAtual, contatoId: string, nome: string): Promise<TagCartao> {
   exigir(ator);
-  const id = esquemaId.parse(contatoId);
+  const id = idValido(contatoId);
   const limpo = nomeDeTag(nome);
   await contatoDoCrm(id);
   const todas = await prisma.tagCrm.findMany();
@@ -247,7 +263,7 @@ export async function adicionarTagCrm(ator: UsuarioAtual, contatoId: string, nom
       // Outra pessoa criou a mesma tag ao mesmo tempo.
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
       tag = (await prisma.tagCrm.findMany()).find((t) => igual(t.nome, limpo));
-      if (!tag) throw e;
+      if (!tag) throw new ErroNegocio(MSG_TAG_REPETIDA);
     }
   }
   const t = tag;
@@ -263,8 +279,8 @@ export async function adicionarTagCrm(ator: UsuarioAtual, contatoId: string, nom
 
 export async function removerTagCrm(ator: UsuarioAtual, contatoId: string, tagId: string): Promise<void> {
   exigir(ator);
-  const id = esquemaId.parse(contatoId);
-  const tid = esquemaId.parse(tagId);
+  const id = idValido(contatoId);
+  const tid = idValido(tagId);
   await prisma.$transaction(async (tx) => {
     const r = await tx.contatoTagCrm.deleteMany({ where: { contatoId: id, tagId: tid } });
     if (r.count > 0) {
@@ -281,21 +297,26 @@ export async function listarTagsCrm(ator: UsuarioAtual): Promise<TagCartao[]> {
 
 export async function renomearTagCrm(ator: UsuarioAtual, tagId: string, nome: string): Promise<void> {
   exigir(ator);
-  const id = esquemaId.parse(tagId);
+  const id = idValido(tagId);
   const limpo = nomeDeTag(nome);
   const atual = await prisma.tagCrm.findUnique({ where: { id } });
   if (!atual) throw new ErroNegocio("Tag não encontrada.");
   const todas = await prisma.tagCrm.findMany();
-  if (todas.some((t) => t.id !== id && igual(t.nome, limpo))) throw new ErroNegocio("Já existe uma tag com esse nome.");
-  await prisma.$transaction(async (tx) => {
-    await tx.tagCrm.update({ where: { id }, data: { nome: limpo } });
-    await registrarAuditoria({ usuarioId: ator.id, acao: "whatsapp.crm.tag", entidade: "TagCrm", entidadeId: id, diff: { de: atual.nome, para: limpo } }, tx);
-  });
+  if (todas.some((t) => t.id !== id && igual(t.nome, limpo))) throw new ErroNegocio(MSG_TAG_REPETIDA);
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.tagCrm.update({ where: { id }, data: { nome: limpo } });
+      await registrarAuditoria({ usuarioId: ator.id, acao: "whatsapp.crm.tag", entidade: "TagCrm", entidadeId: id, diff: { de: atual.nome, para: limpo } }, tx);
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new ErroNegocio(MSG_TAG_REPETIDA);
+    throw e;
+  }
 }
 
 export async function apagarTagCrm(ator: UsuarioAtual, tagId: string): Promise<void> {
   exigir(ator);
-  const id = esquemaId.parse(tagId);
+  const id = idValido(tagId);
   const atual = await prisma.tagCrm.findUnique({ where: { id } });
   if (!atual) throw new ErroNegocio("Tag não encontrada.");
   await prisma.$transaction(async (tx) => {
@@ -311,7 +332,7 @@ export async function resumoCampanhaCrm(
   disparoId: string,
 ): Promise<{ enviados: number; entregues: number; lidos: number; responderam: number; porBotao: { texto: string; quantidade: number }[] }> {
   exigir(ator);
-  const id = esquemaId.parse(disparoId);
+  const id = idValido(disparoId);
   const disparo = await prisma.disparoOficial.findUnique({ where: { id }, select: { id: true, modeloId: true } });
   if (!disparo) throw new ErroNegocio("Disparo não encontrado.");
   const [grupos, modelo, respostas] = await Promise.all([
