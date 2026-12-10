@@ -1,3 +1,5 @@
+-- AlterTable
+ALTER TABLE `contatos_oficial` ADD COLUMN `etapa_crm` ENUM('nova', 'em_atendimento', 'resolvida', 'sem_interesse', 'saiu') NULL,
     ADD COLUMN `nota_crm` TEXT NULL,
     ADD COLUMN `responsavel_id` VARCHAR(191) NULL,
     ADD COLUMN `ultima_resposta_em` DATETIME(3) NULL;
