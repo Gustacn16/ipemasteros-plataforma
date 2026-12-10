@@ -66,6 +66,8 @@ export function QuadroCrm({
   tags,
   agora,
   hrefVerMais,
+  filtrado,
+  podeVerMais,
 }: {
   colunas: Colunas;
   totais: Totais;
@@ -73,6 +75,10 @@ export function QuadroCrm({
   tags: TagCartao[];
   agora: Date;
   hrefVerMais: string;
+  /** Há algum filtro escolhido. */
+  filtrado: boolean;
+  /** Ainda dá para pedir mais cartões (limite abaixo do máximo). */
+  podeVerMais: boolean;
 }) {
   const router = useRouter();
   const [estado, setEstado] = useState({
@@ -83,6 +89,7 @@ export function QuadroCrm({
   const [sobre, setSobre] = useState<Etapa | null>(null);
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
+  const [anuncio, setAnuncio] = useState("");
   const [, iniciar] = useTransition();
   // Dados novos do servidor substituem o quadro local.
   if (colunasDoServidor !== base) {
@@ -98,15 +105,19 @@ export function QuadroCrm({
     );
     if (!item || item.etapa === para) return; // mesma coluna: não chama o servidor
     setEstado(mover(colunas, totais, id, para));
+    setAnuncio(`${item.nome} movido para ${ROTULO_ETAPA_CRM[para]}.`);
     iniciar(async () => {
       const r = await moverEtapaCrmAcao(id, para);
-      if (!avisar(r)) setEstado(antes);
+      if (!avisar(r)) {
+        setEstado(antes);
+        setAnuncio("");
+      }
       router.refresh();
     });
   }
 
   const vazioGeral = ETAPAS_CRM.every((e) => totais[e] === 0);
-  if (vazioGeral) {
+  if (vazioGeral && !filtrado) {
     return (
       <p className="text-muted-foreground rounded-xl border border-dashed px-6 py-10 text-center text-sm">
         Ainda ninguém respondeu aos disparos.
@@ -116,6 +127,14 @@ export function QuadroCrm({
 
   return (
     <>
+      <p className="sr-only" role="status" aria-live="polite">
+        {anuncio}
+      </p>
+      {vazioGeral && (
+        <p className="text-muted-foreground rounded-xl border border-dashed px-6 py-6 text-center text-sm">
+          Nenhum cartão com esses filtros.
+        </p>
+      )}
       {/* No celular as colunas empilham; da tela média em diante o quadro rola dentro do próprio espaço. */}
       <div className="relative min-w-0 md:overflow-x-auto md:pb-2">
         <div className="flex flex-col gap-3 md:flex-row">
@@ -158,66 +177,70 @@ export function QuadroCrm({
               {colunas[etapa].map((c) => (
                 <div
                   key={c.contatoId}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(TIPO_ARRASTE, c.contatoId);
-                    e.dataTransfer.effectAllowed = "move";
-                    setArrastando(c.contatoId);
-                  }}
-                  onDragEnd={() => {
-                    setArrastando(null);
-                    setSobre(null);
-                  }}
                   className={cn(
-                    "bg-card grid min-w-0 cursor-grab gap-1.5 rounded-lg border p-2.5 text-sm shadow-xs active:cursor-grabbing",
+                    "bg-card grid min-w-0 gap-1.5 rounded-lg border p-2.5 text-sm shadow-xs",
                     arrastando === c.contatoId && "opacity-50",
                   )}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setAberto(c.contatoId)}
-                    className="focus-visible:ring-ring grid min-w-0 gap-1 rounded text-left focus-visible:ring-2 focus-visible:outline-none"
+                  <div
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(TIPO_ARRASTE, c.contatoId);
+                      e.dataTransfer.effectAllowed = "move";
+                      setArrastando(c.contatoId);
+                    }}
+                    onDragEnd={() => {
+                      setArrastando(null);
+                      setSobre(null);
+                    }}
+                    className="grid min-w-0 cursor-grab gap-1.5 active:cursor-grabbing"
                   >
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">
-                          {c.nome}
+                    <button
+                      type="button"
+                      onClick={() => setAberto(c.contatoId)}
+                      className="focus-visible:ring-ring grid min-w-0 gap-1 rounded text-left focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">
+                            {c.nome}
+                          </span>
+                          <span className="text-muted-foreground block text-xs">
+                            {formatarWhatsapp(normalizarWhatsapp(c.telefone))}
+                          </span>
                         </span>
-                        <span className="text-muted-foreground block text-xs">
-                          {formatarWhatsapp(normalizarWhatsapp(c.telefone))}
-                        </span>
+                        {c.responsavel && (
+                          <span
+                            title={c.responsavel.nome}
+                            aria-label={`Responsável: ${c.responsavel.nome}`}
+                            className="bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-semibold"
+                          >
+                            {iniciais(c.responsavel.nome)}
+                          </span>
+                        )}
                       </span>
-                      {c.responsavel && (
-                        <span
-                          title={c.responsavel.nome}
-                          aria-label={`Responsável: ${c.responsavel.nome}`}
-                          className="bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-semibold"
-                        >
-                          {iniciais(c.responsavel.nome)}
+                      {c.ultimaResposta && (
+                        <span className="break-words">
+                          {resumirTexto(c.ultimaResposta.texto)}
                         </span>
                       )}
-                    </span>
-                    {c.ultimaResposta && (
-                      <span className="break-words">
-                        {resumirTexto(c.ultimaResposta.texto)}
+                      <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
+                        {c.campanha && (
+                          <span className="truncate">{c.campanha.nome}</span>
+                        )}
+                        <span>{tempoRelativo(c.ultimaRespostaEm, agora)}</span>
+                      </span>
+                    </button>
+                    {c.tags.length > 0 && (
+                      <span className="flex flex-wrap gap-1">
+                        {c.tags.map((t) => (
+                          <ChipSituacao key={t.id} cor={t.cor} tamanho="sm">
+                            {t.nome}
+                          </ChipSituacao>
+                        ))}
                       </span>
                     )}
-                    <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
-                      {c.campanha && (
-                        <span className="truncate">{c.campanha.nome}</span>
-                      )}
-                      <span>{tempoRelativo(c.ultimaRespostaEm, agora)}</span>
-                    </span>
-                  </button>
-                  {c.tags.length > 0 && (
-                    <span className="flex flex-wrap gap-1">
-                      {c.tags.map((t) => (
-                        <ChipSituacao key={t.id} cor={t.cor} tamanho="sm">
-                          {t.nome}
-                        </ChipSituacao>
-                      ))}
-                    </span>
-                  )}
+                  </div>
                   <select
                     aria-label={`Mover ${c.nome} para…`}
                     value=""
@@ -241,7 +264,7 @@ export function QuadroCrm({
                   {arrastando ? "Solte aqui" : "Ninguém aqui."}
                 </p>
               )}
-              {totais[etapa] > colunas[etapa].length && (
+              {podeVerMais && totais[etapa] > colunas[etapa].length && (
                 <Link
                   href={hrefVerMais}
                   scroll={false}

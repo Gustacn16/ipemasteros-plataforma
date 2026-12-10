@@ -92,6 +92,11 @@ export default async function PaginaCrm({
         campanhas={disparos.map((d) => ({ id: d.id, titulo: d.titulo }))}
         tags={tags}
         usuarios={ativos}
+        responsavelAusente={
+          responsavel && !ativos.some((u) => u.id === responsavel)
+            ? responsavel
+            : null
+        }
       />
       {resumo && (
         <section
@@ -132,6 +137,8 @@ export default async function PaginaCrm({
         usuarios={ativos}
         tags={tags}
         agora={new Date()}
+        filtrado={Boolean(campanha || tag || responsavel || texto || desde)}
+        podeVerMais={limite < 500}
         hrefVerMais={`/whatsapp/crm?${proximo.toString()}`}
       />
     </div>

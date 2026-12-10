@@ -36,11 +36,14 @@ export function FiltrosCrm({
   campanhas,
   tags,
   usuarios,
+  responsavelAusente = null,
 }: {
   valores: ValoresFiltroCrm;
   campanhas: { id: string; titulo: string }[];
   tags: TagCartao[];
   usuarios: UsuarioCrm[];
+  /** Id do filtro que não está entre as pessoas ativas (inativa ou desconhecida). */
+  responsavelAusente?: string | null;
 }) {
   const temFiltro = Object.values(valores).some(Boolean);
   return (
@@ -89,6 +92,9 @@ export function FiltrosCrm({
           className={CLASSE_CAMPO}
         >
           <option value="">Todos</option>
+          {responsavelAusente && (
+            <option value={responsavelAusente}>(inativo)</option>
+          )}
           {usuarios.map((u) => (
             <option key={u.id} value={u.id}>
               {u.nome}
@@ -206,6 +212,16 @@ function LinhaTag({ tag }: { tag: TagCartao }) {
             onClick={() => setConfirmando(true)}
           >
             Apagar
+          </Button>
+        )}
+        {confirmando && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={pendente}
+            onClick={() => setConfirmando(false)}
+          >
+            Cancelar
           </Button>
         )}
       </div>
