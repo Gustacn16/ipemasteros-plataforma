@@ -164,6 +164,11 @@ const banco = vi.hoisted(() => {
         estado.modelos.find((m) => m.id === where.id) ?? null,
     },
     envioOficial: {
+      updateMany: async ({ where, data }: L) => {
+        const alvo = estado.envios.filter((e) => e.contatoId === where.contatoId && e.situacao === where.situacao);
+        alvo.forEach((e) => Object.assign(e, data));
+        return { count: alvo.length };
+      },
       groupBy: async ({ where }: L) => {
         const por = new Map<string, number>();
         for (const e of estado.envios.filter(
@@ -469,6 +474,24 @@ describe("alterações", () => {
       entidadeId: "c1",
       usuarioId: "g1",
     });
+  });
+
+  it("mover para saiu descadastra e cancela envios pendentes", async () => {
+    banco.estado.envios.push({ id: "ep", contatoId: "c1", situacao: "pendente", erro: null, disparoId: "d1" });
+    banco.estado.envios.push({ id: "ee", contatoId: "c1", situacao: "enviado", erro: null, disparoId: "d1" });
+    await crm.moverEtapaCrm(gestor, "c1", "saiu");
+    expect(banco.estado.contatos[0]).toMatchObject({ etapaCrm: "saiu", motivoDescadastro: "crm" });
+    expect(banco.estado.contatos[0]!.descadastradoEm).toBeInstanceOf(Date);
+    expect(banco.estado.envios.find((e) => e.id === "ep")).toMatchObject({ situacao: "cancelado", erro: "Descadastrado." });
+    expect(banco.estado.envios.find((e) => e.id === "ee")!.situacao).toBe("enviado");
+    expect((await crm.detalheContatoCrm(gestor, "c1")).descadastrado).toBe(true);
+  });
+
+  it("sair de saiu não reinscreve", async () => {
+    const antes = new Date("2026-01-01T00:00:00Z");
+    Object.assign(banco.estado.contatos[0]!, { etapaCrm: "saiu", descadastradoEm: antes, motivoDescadastro: "resposta" });
+    await crm.moverEtapaCrm(gestor, "c1", "nova");
+    expect(banco.estado.contatos[0]).toMatchObject({ etapaCrm: "nova", descadastradoEm: antes, motivoDescadastro: "resposta" });
   });
 
   it("recusa etapa inválida e contato que nunca respondeu", async () => {

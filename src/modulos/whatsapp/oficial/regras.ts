@@ -128,9 +128,9 @@ export function ehDescadastro(texto: string): boolean {
   return palavras.some((p) => ["sair", "parar", "pare", "cancelar", "descadastrar"].includes(p.replace(/[^a-z]/g, "")));
 }
 
-/** Etapa do CRM depois de uma resposta nova: descadastro → saiu; saiu não muda; resolvida/sem interesse/primeira → nova. */
-export function proximaEtapaCrm(atual: EtapaCrm | null, descadastrou: boolean): EtapaCrm {
-  if (descadastrou || atual === "saiu") return "saiu";
+/** Etapa do CRM depois de uma resposta nova: descadastro → saiu; saiu não muda; sem etapa e já descadastrado → saiu; resolvida/sem interesse/primeira → nova. */
+export function proximaEtapaCrm(atual: EtapaCrm | null, descadastrou: boolean, jaDescadastrado = false): EtapaCrm {
+  if (descadastrou || atual === "saiu" || (atual === null && jaDescadastrado)) return "saiu";
   if (atual === "em_atendimento") return "em_atendimento";
   return "nova";
 }

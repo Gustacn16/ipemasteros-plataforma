@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { Prisma, type SituacaoEnvioOficial, type SituacaoModeloOficial } from "@/generated/prisma/client";
+import { Prisma, type EtapaCrm, type SituacaoEnvioOficial, type SituacaoModeloOficial } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { LIMITE_PADRAO_MICRO_USD, MODELO_PADRAO } from "../servicos/configuracao";
 import { traduzirErroOficial } from "./cliente";
@@ -98,21 +98,30 @@ async function processarMensagem(m: Obj, contatos: Obj[], agora: Date): Promise<
     });
   }
 
-  try {
-    await prisma.respostaOficial.create({
-      data: { wamid: String(m.id), contatoId: contato.id, envioId: envio?.id ?? null, texto, descadastrou, recebidaEm },
+  // Resposta e etapa na mesma transação; a linha do contato é travada (FOR UPDATE) para a etapa
+  // ser calculada sobre o valor atual, mesmo com outra entrega ou um operador mexendo ao mesmo tempo.
+  const gravada = await prisma.$transaction(async (tx) => {
+    try {
+      await tx.respostaOficial.create({
+        data: { wamid: String(m.id), contatoId: contato.id, envioId: envio?.id ?? null, texto, descadastrou, recebidaEm },
+      });
+    } catch (e) {
+      // Reentrega (mesmo wamid): não mexe na etapa.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return false;
+      throw e;
+    }
+    const [atual] = await tx.$queryRaw<{ etapaCrm: EtapaCrm | null; descadastradoEm: Date | null; ultimaRespostaEm: Date | null }[]>`
+      SELECT etapa_crm AS etapaCrm, descadastrado_em AS descadastradoEm, ultima_resposta_em AS ultimaRespostaEm
+      FROM contatos_oficial WHERE id = ${contato.id} FOR UPDATE`;
+    if (!atual) throw new Error("Contato sumiu durante o processamento.");
+    const ultima = atual.ultimaRespostaEm && atual.ultimaRespostaEm > recebidaEm ? atual.ultimaRespostaEm : recebidaEm;
+    await tx.contatoOficial.update({
+      where: { id: contato.id },
+      data: { etapaCrm: proximaEtapaCrm(atual.etapaCrm, descadastrou, !!atual.descadastradoEm), ultimaRespostaEm: ultima },
     });
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { gravada: false, descadastrou: false };
-    throw e;
-  }
-
-  // Só depois de gravar a resposta nova: reentrega (P2002) acima já saiu e não mexe na etapa.
-  const ultima = contato.ultimaRespostaEm && contato.ultimaRespostaEm > recebidaEm ? contato.ultimaRespostaEm : recebidaEm;
-  await prisma.contatoOficial.update({
-    where: { id: contato.id },
-    data: { etapaCrm: proximaEtapaCrm(contato.etapaCrm ?? null, descadastrou), ultimaRespostaEm: ultima },
+    return true;
   });
+  if (!gravada) return { gravada: false, descadastrou: false };
 
   return { gravada: true, descadastrou };
 }

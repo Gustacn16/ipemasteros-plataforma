@@ -129,11 +129,11 @@ function clienteFalso(opcoes: { erroNa?: number; erro?: Error } = {}) {
   return { chamadas, cliente: cliente as never };
 }
 
-function semear(pendentes: number, extra: { descadastradoNo?: number; categoria?: string } = {}) {
+function semear(pendentes: number, extra: { descadastradoNo?: number; categoria?: string; semConsentimento?: boolean } = {}) {
   banco.estado.modelos.push({ id: "m1", nome: "aviso_aula", categoria: extra.categoria ?? "utilidade", cabecalho: "nenhum", situacao: "aprovado", midia: null });
   banco.estado.disparos.push({ id: "d1", modeloId: "m1", situacao: "aprovado", agendadoPara: new Date("2026-12-09T12:00:00Z") });
   for (let i = 1; i <= pendentes; i++) {
-    banco.estado.contatos.push({ id: `c${i}`, telefone: `556199999000${i}`, descadastradoEm: i === extra.descadastradoNo ? new Date() : null });
+    banco.estado.contatos.push({ id: `c${i}`, telefone: `556199999000${i}`, descadastradoEm: i === extra.descadastradoNo ? new Date() : null, consentimentoMarketing: !extra.semConsentimento });
     banco.estado.envios.push({
       id: `e${i}`,
       disparoId: "d1",
@@ -277,6 +277,21 @@ describe("enviarLoteOficial", () => {
     await enviarLoteOficial(AS_10H_SP, { cliente, config: CONFIG });
     expect(chamadas.map((c) => c.para)).toEqual(["5561999990002"]);
     expect(banco.estado.envios[0]).toMatchObject({ situacao: "cancelado", erro: "Descadastrado." });
+  });
+
+  it("modelo de marketing sem consentimento → cancelado sem chamar a Meta", async () => {
+    semear(1, { categoria: "marketing", semConsentimento: true });
+    const { chamadas, cliente } = clienteFalso();
+    await enviarLoteOficial(AS_10H_SP, { cliente, config: CONFIG });
+    expect(chamadas).toHaveLength(0);
+    expect(banco.estado.envios[0]).toMatchObject({ situacao: "cancelado", erro: "Sem consentimento para marketing." });
+  });
+
+  it("modelo de utilidade sem consentimento de marketing → envia", async () => {
+    semear(1, { categoria: "utilidade", semConsentimento: true });
+    const { chamadas, cliente } = clienteFalso();
+    await enviarLoteOficial(AS_10H_SP, { cliente, config: CONFIG });
+    expect(chamadas).toHaveLength(1);
   });
 
   it("modelo que deixou de estar aprovado → cancelado sem chamar a Meta", async () => {

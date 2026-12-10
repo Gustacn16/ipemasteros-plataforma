@@ -30,6 +30,12 @@ const banco = vi.hoisted(() => {
       return l[k] === v;
     });
   const prisma = {
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
+    // Só a leitura travada do contato (SELECT … FOR UPDATE) usa SQL cru.
+    $queryRaw: async (_sql: unknown, id: string) => {
+      const c = e.contatos.find((x) => x.id === id);
+      return c ? [{ etapaCrm: c.etapaCrm ?? null, descadastradoEm: c.descadastradoEm ?? null, ultimaRespostaEm: c.ultimaRespostaEm ?? null }] : [];
+    },
     envioOficial: {
       findUnique: async ({ where }: { where: Linha }) => {
         if (where.wamid && e.statusQueFalham.includes(where.wamid)) throw new Error("banco fora");
@@ -298,6 +304,25 @@ describe("etapa do CRM", () => {
     await processarWebhook(msg("m4", "Sair"), agora);
     await processarWebhook(msg("m5", "oi"), agora);
     expect(banco.e.contatos[0].etapaCrm).toBe("saiu");
+  });
+  it("sem etapa e já descadastrado por outro meio → saiu", async () => {
+    banco.e.contatos.push({ id: "c9", telefone: "5562991234567", nome: "B", descadastradoEm: new Date("2026-01-01T00:00:00Z"), etapaCrm: null, ultimaRespostaEm: null });
+    await processarWebhook(msg("m8", "oi"), agora);
+    expect(banco.e.contatos[0].etapaCrm).toBe("saiu");
+  });
+  it("lê a etapa dentro da transação, não a lida antes (operador moveu o cartão no meio)", async () => {
+    banco.e.contatos.push({ id: "c9", telefone: "5562991234567", nome: "B", descadastradoEm: null, etapaCrm: "nova", ultimaRespostaEm: null });
+    const original = banco.prisma.respostaOficial.create;
+    banco.prisma.respostaOficial.create = async (a: { data: Linha }) => {
+      banco.e.contatos[0].etapaCrm = "em_atendimento"; // mudança concorrente após a leitura inicial
+      return original(a);
+    };
+    try {
+      await processarWebhook(msg("m9", "oi"), agora);
+    } finally {
+      banco.prisma.respostaOficial.create = original;
+    }
+    expect(banco.e.contatos[0].etapaCrm).toBe("em_atendimento");
   });
   it("ultimaRespostaEm nunca recua", async () => {
     const depois = new Date("2027-01-01T00:00:00Z");

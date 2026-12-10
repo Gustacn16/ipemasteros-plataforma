@@ -185,6 +185,7 @@ export async function detalheContatoCrm(
 ): Promise<{
   cartao: CartaoCrm;
   nota: string | null;
+  descadastrado: boolean;
   respostas: {
     texto: string;
     recebidaEm: Date;
@@ -214,6 +215,7 @@ export async function detalheContatoCrm(
   return {
     cartao: paraCartao(c),
     nota: c.notaCrm,
+    descadastrado: !!c.descadastradoEm,
     respostas: c.respostas.map((r) => ({
       texto: r.texto,
       recebidaEm: r.recebidaEm,
@@ -234,7 +236,7 @@ export async function contarNovasCrm(ator: UsuarioAtual): Promise<number> {
 async function contatoDoCrm(id: string) {
   const c = await prisma.contatoOficial.findUnique({
     where: { id },
-    select: { id: true, etapaCrm: true, responsavelId: true, notaCrm: true },
+    select: { id: true, etapaCrm: true, responsavelId: true, notaCrm: true, descadastradoEm: true },
   });
   if (!c) throw new ErroNegocio("Contato não encontrado.");
   if (!c.etapaCrm)
@@ -255,7 +257,21 @@ export async function moverEtapaCrm(
   const c = await contatoDoCrm(id);
   if (c.etapaCrm === nova) return;
   await prisma.$transaction(async (tx) => {
-    await tx.contatoOficial.update({ where: { id }, data: { etapaCrm: nova } });
+    // Mover para "Saiu" também tira a pessoa dos disparos (como o "Sair" por mensagem). Sair de "Saiu" não reinscreve.
+    const saindo = nova === "saiu";
+    await tx.contatoOficial.update({
+      where: { id },
+      data: {
+        etapaCrm: nova,
+        ...(saindo && !c.descadastradoEm ? { descadastradoEm: new Date(), motivoDescadastro: "crm" } : {}),
+      },
+    });
+    if (saindo) {
+      await tx.envioOficial.updateMany({
+        where: { contatoId: id, situacao: "pendente" },
+        data: { situacao: "cancelado", erro: "Descadastrado." },
+      });
+    }
     await registrarAuditoria(
       {
         usuarioId: ator.id,

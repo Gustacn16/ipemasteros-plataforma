@@ -28,6 +28,7 @@ export type ResultadoLoteOficial = {
 const ERRO_PRESO = "A Meta não confirmou o envio.";
 const ERRO_MIDIA = "Mídia do modelo indisponível.";
 const ERRO_DESCADASTRO = "Descadastrado.";
+const ERRO_CONSENTIMENTO = "Sem consentimento para marketing.";
 const ERRO_MODELO = "O modelo não está mais aprovado na Meta.";
 const ERRO_GENERICO = "Não foi possível falar com a Meta.";
 /** Erros do token (vencido ou sem permissão): o lote inteiro para. */
@@ -99,7 +100,7 @@ async function enviarPendentes(agora: Date, vaga: number, cliente: ClienteOficia
     select: {
       id: true,
       parametros: true,
-      contato: { select: { telefone: true, descadastradoEm: true } },
+      contato: { select: { telefone: true, descadastradoEm: true, consentimentoMarketing: true } },
       disparo: {
         select: {
           modelo: { select: { nome: true, categoria: true, cabecalho: true, situacao: true, midia: { select: { nome: true } } } },
@@ -114,6 +115,10 @@ async function enviarPendentes(agora: Date, vaga: number, cliente: ClienteOficia
 
     if (envio.contato.descadastradoEm) {
       await prisma.envioOficial.updateMany({ where: naFila, data: { situacao: "cancelado", erro: ERRO_DESCADASTRO } });
+      continue;
+    }
+    if (modelo.categoria === "marketing" && !envio.contato.consentimentoMarketing) {
+      await prisma.envioOficial.updateMany({ where: naFila, data: { situacao: "cancelado", erro: ERRO_CONSENTIMENTO } });
       continue;
     }
     if (modelo.situacao !== "aprovado") {

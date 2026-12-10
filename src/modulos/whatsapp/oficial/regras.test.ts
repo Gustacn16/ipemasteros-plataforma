@@ -129,6 +129,7 @@ describe("componentesDoEnvio", () => {
 
 describe("proximaEtapaCrm", () => {
   it("primeira resposta vira nova", () => expect(proximaEtapaCrm(null, false)).toBe("nova"));
+  it("sem etapa e já descadastrado vira saiu", () => expect(proximaEtapaCrm(null, false, true)).toBe("saiu"));
   it("resolvida e sem_interesse voltam para nova", () => {
     expect(proximaEtapaCrm("resolvida", false)).toBe("nova");
     expect(proximaEtapaCrm("sem_interesse", false)).toBe("nova");
