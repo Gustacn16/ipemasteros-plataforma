@@ -81,7 +81,6 @@ export function ListaModelos({
         {CONTADORES.map(([s, rotulo]) => {
           const total = modelos.filter((m) => m.situacao === s).length;
           const ativo = filtro.situacao === s;
-          if (total === 0 && !ativo) return null;
           return (
             <Link
               key={s}
@@ -108,7 +107,10 @@ export function ListaModelos({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <form action="/whatsapp/modelos" className="flex items-center gap-2">
+        <form
+          key={`${filtro.busca}|${filtro.categoria}|${filtro.situacao}`}
+          action="/whatsapp/modelos"
+          className="flex items-center gap-2">
           {filtro.categoria && (
             <input type="hidden" name="categoria" value={filtro.categoria} />
           )}

@@ -104,8 +104,17 @@ export function QuadroCrm({
       (c) => c.contatoId === id,
     );
     if (!item || item.etapa === para) return; // mesma coluna: não chama o servidor
+    if (
+      para === "saiu" &&
+      !window.confirm(
+        `Mover ${item.nome} para "Saiu" também remove a pessoa dos próximos disparos. Continuar?`,
+      )
+    )
+      return;
     setEstado(mover(colunas, totais, id, para));
-    setAnuncio(`${item.nome} movido para ${ROTULO_ETAPA_CRM[para]}.`);
+    setAnuncio(
+      `${item.nome} movido para ${ROTULO_ETAPA_CRM[para]}.${para === "saiu" ? " Não recebe mais disparos." : ""}`,
+    );
     iniciar(async () => {
       const r = await moverEtapaCrmAcao(id, para);
       if (!avisar(r)) {
@@ -254,6 +263,7 @@ export function QuadroCrm({
                     {ETAPAS_CRM.filter((e) => e !== c.etapa).map((e) => (
                       <option key={e} value={e}>
                         {ROTULO_ETAPA_CRM[e]}
+                        {e === "saiu" ? " (sai dos disparos)" : ""}
                       </option>
                     ))}
                   </select>

@@ -169,15 +169,30 @@ function ConteudoPainel({
       </DialogHeader>
 
       <div className="grid gap-4">
+        {detalhe.descadastrado && (
+          <p
+            role="status"
+            className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900"
+          >
+            Esta pessoa saiu da lista e não recebe mais disparos.
+          </p>
+        )}
         <label className="grid gap-1.5 text-sm font-medium">
           Etapa
           <select
             className={CLASSE_CAMPO}
             value={cartao.etapa}
             disabled={pendente}
-            onChange={(e) =>
-              executar(() => moverEtapaCrmAcao(contatoId, e.target.value))
-            }
+            onChange={(e) => {
+              if (
+                e.target.value === "saiu" &&
+                !window.confirm(
+                  "Mover para \"Saiu\" também remove esta pessoa dos próximos disparos. Continuar?",
+                )
+              )
+                return;
+              executar(() => moverEtapaCrmAcao(contatoId, e.target.value));
+            }}
           >
             {ETAPAS_CRM.map((e) => (
               <option key={e} value={e}>

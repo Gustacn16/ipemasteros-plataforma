@@ -36,7 +36,10 @@ export default async function PaginaRelatorioDisparo({
   // O resumo do CRM só enriquece o relatório: se falhar, a página abre sem os botões.
   const botoes = await resumoCampanhaCrm(usuario, id)
     .then((r) => r.porBotao)
-    .catch(() => []);
+    .catch((e) => {
+      console.error("Resumo do CRM do disparo falhou:", e);
+      return [];
+    });
   return (
     <div className="grid max-w-5xl gap-6">
       <CabecalhoPagina

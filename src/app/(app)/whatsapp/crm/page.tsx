@@ -31,7 +31,7 @@ export default async function PaginaCrm({
   const usuario = await exigirPermissaoPagina("whatsapp:oficial");
   const busca = await searchParams;
   const campanha = um(busca.campanha);
-  const tag = um(busca.tag);
+  const tagPedida = um(busca.tag);
   const responsavel = um(busca.responsavel);
   const texto = um(busca.busca).slice(0, 100);
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(um(busca.desde))
@@ -44,7 +44,10 @@ export default async function PaginaCrm({
       ? Math.min(pedido, 500)
       : LIMITE_PADRAO;
 
-  const [{ colunas, totais }, tags, usuarios, disparos] = await Promise.all([
+  const tags = await listarTagsCrm(usuario);
+  // Tag apagada (link antigo): ignora o filtro em vez de mostrar um quadro vazio.
+  const tag = tags.some((t) => t.id === tagPedida) ? tagPedida : "";
+  const [{ colunas, totais }, usuarios, disparos] = await Promise.all([
     quadroCrm(usuario, {
       disparoId: campanha || undefined,
       tagId: tag || undefined,
@@ -54,7 +57,6 @@ export default async function PaginaCrm({
         desdeData && !Number.isNaN(desdeData.getTime()) ? desdeData : undefined,
       limite,
     }),
-    listarTagsCrm(usuario),
     listarUsuarios(),
     listarDisparos(usuario),
   ]);

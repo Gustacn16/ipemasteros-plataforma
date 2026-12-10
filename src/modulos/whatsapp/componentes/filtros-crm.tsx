@@ -47,7 +47,10 @@ export function FiltrosCrm({
 }) {
   const temFiltro = Object.values(valores).some(Boolean);
   return (
-    <form action="/whatsapp/crm" className="flex flex-wrap items-end gap-2">
+    <form
+      key={new URLSearchParams(valores).toString()}
+      action="/whatsapp/crm"
+      className="flex flex-wrap items-end gap-2">
       <label className="grid gap-1 text-xs font-medium">
         Buscar
         <Input

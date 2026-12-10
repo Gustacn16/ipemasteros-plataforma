@@ -15,12 +15,14 @@ const SITUACOES = ["rascunho", "em_analise", "aprovado", "recusado", "pausado", 
 export default async function PaginaModelos({
   searchParams,
 }: {
-  searchParams: Promise<{ busca?: string; categoria?: string; situacao?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const usuario = await exigirPermissaoPagina("whatsapp:oficial");
-  const p = await searchParams;
+  const bruto = await searchParams;
+  const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const p = { busca: um(bruto.busca), categoria: um(bruto.categoria), situacao: um(bruto.situacao) };
   const filtro: FiltroModelos = {
-    busca: (p.busca ?? "").trim().slice(0, 100),
+    busca: p.busca.trim().slice(0, 100),
     categoria: p.categoria === "marketing" || p.categoria === "utilidade" ? p.categoria : "",
     situacao: SITUACOES.find((s) => s === p.situacao) ?? "",
   };
