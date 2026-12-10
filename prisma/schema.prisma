@@ -87,6 +87,8 @@ model Usuario {
   indicadoresPlanoResponsavel   IndicadorPlano[]           @relation("IndicadorPlanoResponsavel")
   realizadosPlanoRegistrados    RealizadoMensalIndicador[] @relation("RealizadoPlanoRegistradoPor")
 
+  contatosOficialResponsavel ContatoOficial[] @relation("ContatoOficialResponsavel")
+
   @@map("usuarios")
 }
 
@@ -2449,6 +2451,14 @@ enum OrigemContatoOficial {
   manual
 }
 
+enum EtapaCrm {
+  nova
+  em_atendimento
+  resolvida
+  sem_interesse
+  saiu
+}
+
 enum SituacaoDisparoOficial {
   rascunho
   aprovado
@@ -2527,14 +2537,46 @@ model ContatoOficial {
   consentimentoMarketing Boolean              @default(false) @map("consentimento_marketing")
   descadastradoEm        DateTime?            @map("descadastrado_em")
   motivoDescadastro      String?              @map("motivo_descadastro") @db.VarChar(60)
+  /// CRM das respostas: nulo = nunca respondeu (fica fora do quadro).
+  etapaCrm               EtapaCrm?            @map("etapa_crm")
+  responsavelId          String?              @map("responsavel_id")
+  notaCrm                String?              @map("nota_crm") @db.Text
+  ultimaRespostaEm       DateTime?            @map("ultima_resposta_em")
   criadoEm               DateTime             @default(now()) @map("criado_em")
   atualizadoEm           DateTime             @updatedAt @map("atualizado_em")
 
-  aluno     Aluno?            @relation(fields: [alunoId], references: [id], onDelete: SetNull)
-  envios    EnvioOficial[]
-  respostas RespostaOficial[]
+  aluno       Aluno?            @relation(fields: [alunoId], references: [id], onDelete: SetNull)
+  responsavel Usuario?          @relation("ContatoOficialResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
+  envios      EnvioOficial[]
+  respostas   RespostaOficial[]
+  tagsCrm     ContatoTagCrm[]
 
+  @@index([etapaCrm, ultimaRespostaEm])
   @@map("contatos_oficial")
+}
+
+/// Etiqueta livre do CRM das respostas.
+model TagCrm {
+  id       String   @id @default(cuid())
+  nome     String   @unique @db.VarChar(30)
+  cor      String   @db.VarChar(20)
+  criadoEm DateTime @default(now()) @map("criado_em")
+
+  contatos ContatoTagCrm[]
+
+  @@map("tags_crm")
+}
+
+model ContatoTagCrm {
+  contatoId String @map("contato_id")
+  tagId     String @map("tag_id")
+
+  contato ContatoOficial @relation(fields: [contatoId], references: [id], onDelete: Cascade)
+  tag     TagCrm         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contatoId, tagId])
+  @@index([tagId])
+  @@map("contatos_tags_crm")
 }
 
 /// Disparo de um modelo aprovado para um público.

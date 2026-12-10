@@ -4,7 +4,7 @@ import { Prisma, type SituacaoEnvioOficial, type SituacaoModeloOficial } from "@
 import { prisma } from "@/lib/prisma";
 import { LIMITE_PADRAO_MICRO_USD, MODELO_PADRAO } from "../servicos/configuracao";
 import { traduzirErroOficial } from "./cliente";
-import { ehDescadastro, proximaSituacao, situacaoDaMeta, telefoneOficial } from "./regras";
+import { ehDescadastro, proximaEtapaCrm, proximaSituacao, situacaoDaMeta, telefoneOficial } from "./regras";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -106,6 +106,13 @@ async function processarMensagem(m: Obj, contatos: Obj[], agora: Date): Promise<
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { gravada: false, descadastrou: false };
     throw e;
   }
+
+  // Só depois de gravar a resposta nova: reentrega (P2002) acima já saiu e não mexe na etapa.
+  const ultima = contato.ultimaRespostaEm && contato.ultimaRespostaEm > recebidaEm ? contato.ultimaRespostaEm : recebidaEm;
+  await prisma.contatoOficial.update({
+    where: { id: contato.id },
+    data: { etapaCrm: proximaEtapaCrm(contato.etapaCrm ?? null, descadastrou), ultimaRespostaEm: ultima },
+  });
 
   return { gravada: true, descadastrou };
 }

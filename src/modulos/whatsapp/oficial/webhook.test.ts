@@ -278,6 +278,42 @@ describe("mensagens recebidas", () => {
   });
 });
 
+describe("etapa do CRM", () => {
+  const msg = (id: string, corpo: string) => mensagem({ from: "5562991234567", id, type: "text", text: { body: corpo } });
+  const quando = new Date(1765378800 * 1000);
+  it("primeira resposta grava etapa nova e ultimaRespostaEm", async () => {
+    await processarWebhook(msg("m1", "oi"), agora);
+    expect(banco.e.contatos[0]).toMatchObject({ etapaCrm: "nova", ultimaRespostaEm: quando });
+  });
+  it("contato resolvida volta para nova", async () => {
+    banco.e.contatos.push({ id: "c9", telefone: "5562991234567", nome: "B", descadastradoEm: null, etapaCrm: "resolvida", ultimaRespostaEm: null });
+    await processarWebhook(msg("m2", "oi"), agora);
+    expect(banco.e.contatos[0].etapaCrm).toBe("nova");
+  });
+  it("Sair vira saiu", async () => {
+    await processarWebhook(msg("m3", "Sair"), agora);
+    expect(banco.e.contatos[0].etapaCrm).toBe("saiu");
+  });
+  it("Sair e depois oi continua saiu", async () => {
+    await processarWebhook(msg("m4", "Sair"), agora);
+    await processarWebhook(msg("m5", "oi"), agora);
+    expect(banco.e.contatos[0].etapaCrm).toBe("saiu");
+  });
+  it("ultimaRespostaEm nunca recua", async () => {
+    const depois = new Date("2027-01-01T00:00:00Z");
+    banco.e.contatos.push({ id: "c9", telefone: "5562991234567", nome: "B", descadastradoEm: null, etapaCrm: "nova", ultimaRespostaEm: depois });
+    await processarWebhook(msg("m6", "oi"), agora);
+    expect(banco.e.contatos[0].ultimaRespostaEm).toEqual(depois);
+  });
+  it("reentrega (mesmo wamid) não atualiza a etapa de novo", async () => {
+    await processarWebhook(msg("m7", "oi"), agora);
+    banco.e.contatos[0].etapaCrm = "em_atendimento";
+    banco.e.contatos[0].ultimaRespostaEm = new Date("2020-01-01T00:00:00Z");
+    await processarWebhook(msg("m7", "oi"), agora);
+    expect(banco.e.contatos[0]).toMatchObject({ etapaCrm: "em_atendimento", ultimaRespostaEm: new Date("2020-01-01T00:00:00Z") });
+  });
+});
+
 describe("modelos", () => {
   beforeEach(() => {
     banco.e.modelos.push({ id: "mo1", metaId: "META1", situacao: "em_analise", motivo: null });

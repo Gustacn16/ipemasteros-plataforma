@@ -1,5 +1,5 @@
 // Regras puras da API oficial do WhatsApp (Meta). São Paulo é UTC-3 fixo.
-import type { CabecalhoModeloOficial, CategoriaModeloOficial, SituacaoEnvioOficial, SituacaoModeloOficial } from "@/generated/prisma/client";
+import type { CabecalhoModeloOficial, CategoriaModeloOficial, EtapaCrm, SituacaoEnvioOficial, SituacaoModeloOficial } from "@/generated/prisma/client";
 import { chaveTelefone } from "@/modulos/whatsapp/regras/captura";
 
 export const MAX_LOTE = 300;
@@ -126,6 +126,13 @@ export function ehDescadastro(texto: string): boolean {
   const palavras = t.split(" ").filter(Boolean);
   if (palavras.length === 0 || palavras.length > 3) return false;
   return palavras.some((p) => ["sair", "parar", "pare", "cancelar", "descadastrar"].includes(p.replace(/[^a-z]/g, "")));
+}
+
+/** Etapa do CRM depois de uma resposta nova: descadastro → saiu; saiu não muda; resolvida/sem interesse/primeira → nova. */
+export function proximaEtapaCrm(atual: EtapaCrm | null, descadastrou: boolean): EtapaCrm {
+  if (descadastrou || atual === "saiu") return "saiu";
+  if (atual === "em_atendimento") return "em_atendimento";
+  return "nova";
 }
 
 type Componente =

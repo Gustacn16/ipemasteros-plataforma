@@ -5,6 +5,7 @@ import {
   dentroDoHorario,
   ehDescadastro,
   limiteDoTier,
+  proximaEtapaCrm,
   proximaSituacao,
   telefoneOficial,
   validarModelo,
@@ -123,5 +124,23 @@ describe("componentesDoEnvio", () => {
   });
   it("sem mídia e sem parâmetros devolve vazio", () => {
     expect(componentesDoEnvio({ cabecalho: "nenhum" }, [], null)).toEqual([]);
+  });
+});
+
+describe("proximaEtapaCrm", () => {
+  it("primeira resposta vira nova", () => expect(proximaEtapaCrm(null, false)).toBe("nova"));
+  it("resolvida e sem_interesse voltam para nova", () => {
+    expect(proximaEtapaCrm("resolvida", false)).toBe("nova");
+    expect(proximaEtapaCrm("sem_interesse", false)).toBe("nova");
+  });
+  it("em_atendimento, nova e saiu ficam como estão", () => {
+    expect(proximaEtapaCrm("em_atendimento", false)).toBe("em_atendimento");
+    expect(proximaEtapaCrm("nova", false)).toBe("nova");
+    expect(proximaEtapaCrm("saiu", false)).toBe("saiu");
+  });
+  it("descadastro sempre vira saiu", () => {
+    for (const e of [null, "nova", "em_atendimento", "resolvida", "sem_interesse", "saiu"] as const) {
+      expect(proximaEtapaCrm(e, true)).toBe("saiu");
+    }
   });
 });
