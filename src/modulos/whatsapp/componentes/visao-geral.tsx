@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/componentes/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/componentes/ui/card";
 import { limiteDoTier } from "../oficial/regras";
 import { formatarNota } from "../regras/avaliacao";
 import { ROTULO_TIME } from "../regras/time";
@@ -8,7 +14,8 @@ import type { Panorama } from "../servicos/visao-geral";
 const MAX_PROXIMOS = 5;
 const LINK = "underline-offset-4 hover:underline";
 
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+const plural = (n: number, um: string, varios: string) =>
+  `${n} ${n === 1 ? um : varios}`;
 
 function corDoEstado(estado: string): string {
   if (estado === "conectado") return "bg-green-500";
@@ -45,8 +52,22 @@ export function haQuantoTempo(desde: Date | null, agora: Date): string {
   return `(há ${plural(Math.floor(horas / 24), "dia", "dias")})`;
 }
 
-export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panorama; agora?: Date }) {
-  const { numeros, oportunidades, atencao, numerosFalhou, avisos, oficial } = panorama;
+export function VisaoGeral({
+  panorama,
+  agora = new Date(),
+}: {
+  panorama: Panorama;
+  agora?: Date;
+}) {
+  const {
+    numeros,
+    oportunidades,
+    atencao,
+    numerosFalhou,
+    avisos,
+    oficial,
+    novasCrm,
+  } = panorama;
   const oficialOk = oficial && !oficial.falhou ? oficial : null;
   const comFalha = oficialOk?.disparosComFalha ?? 0;
   const nada =
@@ -58,12 +79,25 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
     !atencao.semRespostaFalhou &&
     atencao.semRespostaAgora === 0 &&
     !atencao.csAguardando &&
-    atencao.desconectados === 0;
+    atencao.desconectados === 0 &&
+    !novasCrm;
 
   // Avisos e disparos juntos, por data; no máximo 5 (o mesmo limite de antes).
   const proximos = [
-    ...(avisos?.proximos ?? []).map((a) => ({ id: a.id, titulo: a.titulo, agendadoPara: a.agendadoPara, href: "/whatsapp/avisos", destino: plural(a.grupos, "grupo", "grupos") })),
-    ...(oficialOk?.proximos ?? []).map((d) => ({ id: d.id, titulo: d.titulo, agendadoPara: d.agendadoPara, href: "/whatsapp/disparos", destino: plural(d.pessoas, "pessoa", "pessoas") })),
+    ...(avisos?.proximos ?? []).map((a) => ({
+      id: a.id,
+      titulo: a.titulo,
+      agendadoPara: a.agendadoPara,
+      href: "/whatsapp/avisos",
+      destino: plural(a.grupos, "grupo", "grupos"),
+    })),
+    ...(oficialOk?.proximos ?? []).map((d) => ({
+      id: d.id,
+      titulo: d.titulo,
+      agendadoPara: d.agendadoPara,
+      href: "/whatsapp/disparos",
+      destino: plural(d.pessoas, "pessoa", "pessoas"),
+    })),
   ]
     .sort((x, y) => x.agendadoPara.getTime() - y.agendadoPara.getTime())
     .slice(0, MAX_PROXIMOS);
@@ -76,11 +110,16 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
         </CardHeader>
         <CardContent>
           {numerosFalhou ? (
-            <p className="text-muted-foreground text-sm">Não foi possível carregar os números agora.</p>
+            <p className="text-muted-foreground text-sm">
+              Não foi possível carregar os números agora.
+            </p>
           ) : numeros.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               Nenhum número cadastrado.{" "}
-              <Link href="/whatsapp/numeros" className="underline underline-offset-4">
+              <Link
+                href="/whatsapp/numeros"
+                className="underline underline-offset-4"
+              >
                 Ir para Números
               </Link>
             </p>
@@ -100,19 +139,33 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
                       </span>
                     </span>
                     <span className="flex items-center gap-2">
-                      <span aria-hidden className={`size-2.5 rounded-full ${corDoEstado(n.estado)}`} />
+                      <span
+                        aria-hidden
+                        className={`size-2.5 rounded-full ${corDoEstado(n.estado)}`}
+                      />
                       {n.rotulo}
                       {n.estado !== "conectado" && n.desde && (
-                        <span className="text-muted-foreground">{haQuantoTempo(n.desde, agora)}</span>
+                        <span className="text-muted-foreground">
+                          {haQuantoTempo(n.desde, agora)}
+                        </span>
                       )}
                     </span>
                     <span className="text-muted-foreground">
-                      {plural(n.conversasSemana, "conversa", "conversas")} na semana
+                      {plural(n.conversasSemana, "conversa", "conversas")} na
+                      semana
                     </span>
-                    <span className={n.semRespostaAgora > 0 ? "font-medium text-red-600" : "text-muted-foreground"}>
+                    <span
+                      className={
+                        n.semRespostaAgora > 0
+                          ? "font-medium text-red-600"
+                          : "text-muted-foreground"
+                      }
+                    >
                       {n.semRespostaAgora} sem resposta agora
                     </span>
-                    <span className="text-muted-foreground">Nota IA: {formatarNota(n.notaDecimos)}</span>
+                    <span className="text-muted-foreground">
+                      Nota IA: {formatarNota(n.notaDecimos)}
+                    </span>
                   </Link>
                 </li>
               ))}
@@ -122,19 +175,28 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
             <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-1 pt-3 text-sm">
               <span className="font-medium">API oficial</span>
               {oficial.falhou ? (
-                <span className="text-muted-foreground">Não foi possível carregar a API oficial agora.</span>
+                <span className="text-muted-foreground">
+                  Não foi possível carregar a API oficial agora.
+                </span>
               ) : !oficial.configurada ? (
                 <span className="text-muted-foreground">não configurada</span>
               ) : (
                 <>
                   <span className="flex items-center gap-2">
-                    <span aria-hidden className="size-2.5 rounded-full bg-green-500" />
+                    <span
+                      aria-hidden
+                      className="size-2.5 rounded-full bg-green-500"
+                    />
                     ativo
                   </span>
                   {oficial.estado && (
                     <>
-                      <span className="text-muted-foreground">Qualidade: {oficial.estado.qualidade}</span>
-                      <span className="text-muted-foreground">{limiteDoTier(oficial.estado.limiteTier)}/dia</span>
+                      <span className="text-muted-foreground">
+                        Qualidade: {oficial.estado.qualidade}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {limiteDoTier(oficial.estado.limiteTier)}/dia
+                      </span>
                     </>
                   )}
                 </>
@@ -148,19 +210,32 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
         <Card>
           <CardHeader>
             <CardTitle>Próximos envios</CardTitle>
-            <CardDescription>Avisos e disparos aprovados para os próximos 7 dias</CardDescription>
+            <CardDescription>
+              Avisos e disparos aprovados para os próximos 7 dias
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2">
-            {avisos?.falhou && <p className="text-muted-foreground text-sm">Não foi possível carregar os avisos agora.</p>}
-            {oficial?.falhou && <p className="text-muted-foreground text-sm">Não foi possível carregar os disparos agora.</p>}
+            {avisos?.falhou && (
+              <p className="text-muted-foreground text-sm">
+                Não foi possível carregar os avisos agora.
+              </p>
+            )}
+            {oficial?.falhou && (
+              <p className="text-muted-foreground text-sm">
+                Não foi possível carregar os disparos agora.
+              </p>
+            )}
             {proximos.length === 0 && !avisos?.falhou && !oficial?.falhou ? (
-              <p className="text-muted-foreground text-sm">Nenhum envio aprovado para os próximos 7 dias.</p>
+              <p className="text-muted-foreground text-sm">
+                Nenhum envio aprovado para os próximos 7 dias.
+              </p>
             ) : (
               <ul className="grid gap-2 text-sm">
                 {proximos.map((p) => (
                   <li key={`${p.href}-${p.id}`}>
                     <Link href={p.href} className={LINK}>
-                      {formatoEnvio.format(p.agendadoPara)} · {p.titulo} → {p.destino}
+                      {formatoEnvio.format(p.agendadoPara)} · {p.titulo} →{" "}
+                      {p.destino}
                     </Link>
                   </li>
                 ))}
@@ -174,24 +249,39 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
         <CardHeader>
           <CardTitle>Oportunidades</CardTitle>
           {oportunidades && "diaAvaliado" in oportunidades && (
-            <CardDescription>Avaliados em {diaMes(oportunidades.diaAvaliado)}</CardDescription>
+            <CardDescription>
+              Avaliados em {diaMes(oportunidades.diaAvaliado)}
+            </CardDescription>
           )}
         </CardHeader>
         <CardContent>
           {oportunidades === null ? (
-            <p className="text-muted-foreground text-sm">Não foi possível carregar as avaliações</p>
+            <p className="text-muted-foreground text-sm">
+              Não foi possível carregar as avaliações
+            </p>
           ) : "semAvaliacoes" in oportunidades ? (
-            <p className="text-muted-foreground text-sm">Sem avaliações de ontem</p>
+            <p className="text-muted-foreground text-sm">
+              Sem avaliações de ontem
+            </p>
           ) : (
             <ul className="grid gap-2 text-sm">
               <li>
-                <Link href="/whatsapp/leads?temperatura=quente" className={LINK}>
-                  {plural(oportunidades.quentes, "lead quente", "leads quentes")} em aberto
+                <Link
+                  href="/whatsapp/leads?temperatura=quente"
+                  className={LINK}
+                >
+                  {plural(
+                    oportunidades.quentes,
+                    "lead quente",
+                    "leads quentes",
+                  )}{" "}
+                  em aberto
                 </Link>
               </li>
               <li>
                 <Link href="/whatsapp/leads?temperatura=morno" className={LINK}>
-                  {plural(oportunidades.mornos, "lead morno", "leads mornos")} em aberto
+                  {plural(oportunidades.mornos, "lead morno", "leads mornos")}{" "}
+                  em aberto
                 </Link>
               </li>
             </ul>
@@ -205,14 +295,20 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
         </CardHeader>
         <CardContent>
           {nada ? (
-            <p className="text-muted-foreground text-sm">Nada pedindo atenção agora</p>
+            <p className="text-muted-foreground text-sm">
+              Nada pedindo atenção agora
+            </p>
           ) : (
             <ul className="grid gap-2 text-sm">
               <li>
                 <Link href="/whatsapp/atendimento" className={LINK}>
                   {atencao.semRespostaFalhou
                     ? "Não foi possível conferir as conversas sem resposta"
-                    : plural(atencao.semRespostaAgora, "conversa sem resposta agora", "conversas sem resposta agora")}
+                    : plural(
+                        atencao.semRespostaAgora,
+                        "conversa sem resposta agora",
+                        "conversas sem resposta agora",
+                      )}
                 </Link>
               </li>
               {atencao.csAguardando !== null && (
@@ -231,20 +327,42 @@ export function VisaoGeral({ panorama, agora = new Date() }: { panorama: Panoram
                   <Link href="/whatsapp/avisos" className={LINK}>
                     {avisos.falhou
                       ? "Não foi possível conferir os avisos esperando aprovação"
-                      : plural(avisos.rascunhos, "aviso esperando aprovação", "avisos esperando aprovação")}
+                      : plural(
+                          avisos.rascunhos,
+                          "aviso esperando aprovação",
+                          "avisos esperando aprovação",
+                        )}
                   </Link>
                 </li>
               )}
               {oficial && (oficial.falhou || comFalha > 0) && (
                 <li>
                   <Link href="/whatsapp/disparos" className={LINK}>
-                    {oficial.falhou ? "Não foi possível conferir os disparos" : plural(comFalha, "disparo com falhas", "disparos com falhas")}
+                    {oficial.falhou
+                      ? "Não foi possível conferir os disparos"
+                      : plural(
+                          comFalha,
+                          "disparo com falhas",
+                          "disparos com falhas",
+                        )}
                   </Link>
                 </li>
               )}
+              {novasCrm ? (
+                <li>
+                  <Link href="/whatsapp/crm" className={LINK}>
+                    {plural(novasCrm, "resposta nova", "respostas novas")} no
+                    CRM
+                  </Link>
+                </li>
+              ) : null}
               <li>
                 <Link href="/whatsapp/numeros" className={LINK}>
-                  {plural(atencao.desconectados, "número desconectado", "números desconectados")}
+                  {plural(
+                    atencao.desconectados,
+                    "número desconectado",
+                    "números desconectados",
+                  )}
                 </Link>
               </li>
             </ul>

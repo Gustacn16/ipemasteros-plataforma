@@ -12,14 +12,19 @@ const m = vi.hoisted(() => ({
   listarDisparos: vi.fn(),
   lerEstadoOficial: vi.fn(),
   lerConfigOficial: vi.fn(),
+  contarNovasCrm: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("./numeros", () => ({ listarNumeros: m.listarNumeros }));
-vi.mock("./painel-atendimento", () => ({ semRespostaAgora: m.semRespostaAgora, resumoDaSemana: m.resumoDaSemana }));
+vi.mock("./painel-atendimento", () => ({
+  semRespostaAgora: m.semRespostaAgora,
+  resumoDaSemana: m.resumoDaSemana,
+}));
 vi.mock("./leads", () => ({ listarLeads: m.listarLeads }));
 vi.mock("./avisos", () => ({ listarAvisos: m.listarAvisos }));
 vi.mock("../oficial/disparos", () => ({ listarDisparos: m.listarDisparos }));
+vi.mock("../oficial/crm", () => ({ contarNovasCrm: m.contarNovasCrm }));
 vi.mock("../oficial/ajustes", () => ({ lerEstadoOficial: m.lerEstadoOficial }));
 vi.mock("../oficial/cliente", () => ({ lerConfigOficial: m.lerConfigOficial }));
 vi.mock("./cs", () => ({ listarVendasCs: m.listarVendasCs }));
@@ -28,29 +33,69 @@ import { panoramaWhatsapp } from "./visao-geral";
 
 const gestor = { id: "u1", papel: "admin" } as unknown as UsuarioAtual;
 const AGORA = new Date("2026-11-24T15:00:00.000Z");
-const lead = (temperatura: string, situacaoLead: string | null = "em_conversa") => ({ temperatura, situacaoLead });
+const lead = (
+  temperatura: string,
+  situacaoLead: string | null = "em_conversa",
+) => ({ temperatura, situacaoLead });
 
 beforeEach(() => {
   vi.resetAllMocks();
   m.listarNumeros.mockResolvedValue([
-    { id: "n1", nome: "Vendas 1", time: "comercial", dono: "Ana", estado: "conectado", rotulo: "Conectado", conectadoEm: new Date("2026-11-20T10:00:00Z"), ultimoSinalEm: new Date("2026-11-24T14:00:00Z") },
-    { id: "n2", nome: "Vendas 2", time: "comercial", dono: null, estado: "desconectado", rotulo: "Desconectado", conectadoEm: new Date("2026-11-01T10:00:00Z"), ultimoSinalEm: new Date("2026-11-22T14:00:00Z") },
+    {
+      id: "n1",
+      nome: "Vendas 1",
+      time: "comercial",
+      dono: "Ana",
+      estado: "conectado",
+      rotulo: "Conectado",
+      conectadoEm: new Date("2026-11-20T10:00:00Z"),
+      ultimoSinalEm: new Date("2026-11-24T14:00:00Z"),
+    },
+    {
+      id: "n2",
+      nome: "Vendas 2",
+      time: "comercial",
+      dono: null,
+      estado: "desconectado",
+      rotulo: "Desconectado",
+      conectadoEm: new Date("2026-11-01T10:00:00Z"),
+      ultimoSinalEm: new Date("2026-11-22T14:00:00Z"),
+    },
   ]);
-  m.semRespostaAgora.mockResolvedValue([{ numeroId: "n1" }, { numeroId: "n1" }]);
+  m.semRespostaAgora.mockResolvedValue([
+    { numeroId: "n1" },
+    { numeroId: "n1" },
+  ]);
   m.resumoDaSemana.mockResolvedValue([
     { numeroId: "n1", conversas: 12, semRespostaAgora: 2, notaDecimos: 74 },
     { numeroId: "n2", conversas: 0, semRespostaAgora: 0, notaDecimos: null },
   ]);
   m.listarLeads.mockResolvedValue({ itens: [] });
-  m.listarVendasCs.mockResolvedValue({ semNumeroCs: false, vendas: [], medianaSeg: null, aguardando: 3 });
+  m.listarVendasCs.mockResolvedValue({
+    semNumeroCs: false,
+    vendas: [],
+    medianaSeg: null,
+    aguardando: 3,
+  });
   m.listarAvisos.mockResolvedValue([]);
   m.listarDisparos.mockResolvedValue([]);
   m.lerEstadoOficial.mockResolvedValue(null);
-  m.lerConfigOficial.mockReturnValue({ token: "t", numeroId: "n", wabaId: "w" });
+  m.contarNovasCrm.mockResolvedValue(4);
+  m.lerConfigOficial.mockReturnValue({
+    token: "t",
+    numeroId: "n",
+    wabaId: "w",
+  });
 });
 
 const HORA = 3_600_000;
-const aviso = (id: string, situacao: string, horas: number, titulo: string | null = "Aula aberta", grupos = 2) => ({
+const aviso = (
+  id: string,
+  situacao: string,
+  horas: number,
+  titulo: string | null = "Aula aberta",
+  grupos = 2,
+) => ({
   id,
   situacao,
   agendadoPara: new Date(AGORA.getTime() + horas * HORA),
@@ -60,7 +105,12 @@ const aviso = (id: string, situacao: string, horas: number, titulo: string | nul
 
 describe("panoramaWhatsapp", () => {
   it("exige whatsapp:ver_equipe", async () => {
-    await expect(panoramaWhatsapp({ id: "u2", papel: "comercial" } as unknown as UsuarioAtual, AGORA)).rejects.toBeInstanceOf(ErroPermissao);
+    await expect(
+      panoramaWhatsapp(
+        { id: "u2", papel: "comercial" } as unknown as UsuarioAtual,
+        AGORA,
+      ),
+    ).rejects.toBeInstanceOf(ErroPermissao);
   });
 
   it("junta números, métricas da semana e atenção", async () => {
@@ -72,12 +122,28 @@ describe("panoramaWhatsapp", () => {
     expect(p.atencao.desconectados).toBe(1);
     expect(p.atencao.semRespostaAgora).toBe(2);
     expect(p.atencao.csAguardando).toBe(3);
-    expect(m.listarVendasCs).toHaveBeenCalledWith(gestor, new Date("2026-11-01T03:00:00.000Z"), AGORA, AGORA, { incluirAguardandoAnteriores: true });
+    expect(m.listarVendasCs).toHaveBeenCalledWith(
+      gestor,
+      new Date("2026-11-01T03:00:00.000Z"),
+      AGORA,
+      AGORA,
+      { incluirAguardandoAnteriores: true },
+    );
   });
 
   it("conta só quentes e mornos ainda abertos", async () => {
     m.listarLeads.mockResolvedValue({
-      itens: [lead("quente"), lead("quente"), lead("quente", "fechou"), lead("morno"), lead("morno", null), lead("frio"), lead("frio"), lead("frio"), lead("frio")],
+      itens: [
+        lead("quente"),
+        lead("quente"),
+        lead("quente", "fechou"),
+        lead("morno"),
+        lead("morno", null),
+        lead("frio"),
+        lead("frio"),
+        lead("frio"),
+        lead("frio"),
+      ],
     });
     const p = await panoramaWhatsapp(gestor, AGORA);
     expect(p.oportunidades).toMatchObject({ quentes: 2, mornos: 2 });
@@ -95,7 +161,9 @@ describe("panoramaWhatsapp", () => {
 
   it("sem avaliações ontem: semAvaliacoes, não zero", async () => {
     m.listarLeads.mockResolvedValue({ itens: [] });
-    expect((await panoramaWhatsapp(gestor, AGORA)).oportunidades).toEqual({ semAvaliacoes: true });
+    expect((await panoramaWhatsapp(gestor, AGORA)).oportunidades).toEqual({
+      semAvaliacoes: true,
+    });
   });
 
   it("falha em semRespostaAgora marca semRespostaFalhou", async () => {
@@ -115,8 +183,15 @@ describe("panoramaWhatsapp", () => {
   });
 
   it("sem número de CS, csAguardando é null", async () => {
-    m.listarVendasCs.mockResolvedValue({ semNumeroCs: true, vendas: [], medianaSeg: null, aguardando: 0 });
-    expect((await panoramaWhatsapp(gestor, AGORA)).atencao.csAguardando).toBeNull();
+    m.listarVendasCs.mockResolvedValue({
+      semNumeroCs: true,
+      vendas: [],
+      medianaSeg: null,
+      aguardando: 0,
+    });
+    expect(
+      (await panoramaWhatsapp(gestor, AGORA)).atencao.csAguardando,
+    ).toBeNull();
   });
 
   describe("avisos", () => {
@@ -130,15 +205,32 @@ describe("panoramaWhatsapp", () => {
               aviso("a5", "rascunho", 10),
               ...[1, 2, 3, 4, 5].map((i) => aviso(`b${i}`, "aprovado", 40 + i)),
             ]
-          : [aviso("r1", "rascunho", -48), aviso("r2", "rascunho", 10), aviso("r3", "rascunho", 24 * 20), aviso("x", "aprovado", 3)],
+          : [
+              aviso("r1", "rascunho", -48),
+              aviso("r2", "rascunho", 10),
+              aviso("r3", "rascunho", 24 * 20),
+              aviso("x", "aprovado", 3),
+            ],
       );
       const p = await panoramaWhatsapp(gestor, AGORA);
-      expect(m.listarAvisos).toHaveBeenCalledWith(gestor, new Date(AGORA.getTime() - 24 * HORA), new Date(AGORA.getTime() + 7 * 24 * HORA));
-      expect(m.listarAvisos).toHaveBeenCalledWith(gestor, new Date(AGORA.getTime() - 30 * 24 * HORA), new Date(AGORA.getTime() + 30 * 24 * HORA));
+      expect(m.listarAvisos).toHaveBeenCalledWith(
+        gestor,
+        new Date(AGORA.getTime() - 24 * HORA),
+        new Date(AGORA.getTime() + 7 * 24 * HORA),
+      );
+      expect(m.listarAvisos).toHaveBeenCalledWith(
+        gestor,
+        new Date(AGORA.getTime() - 30 * 24 * HORA),
+        new Date(AGORA.getTime() + 30 * 24 * HORA),
+      );
       expect(p.avisos?.falhou).toBe(false);
       expect(p.avisos?.rascunhos).toBe(3);
       expect(p.avisos?.proximos).toHaveLength(5);
-      expect(p.avisos?.proximos[0]).toMatchObject({ id: "a2", titulo: "Aviso avulso", grupos: 3 });
+      expect(p.avisos?.proximos[0]).toMatchObject({
+        id: "a2",
+        titulo: "Aviso avulso",
+        grupos: 3,
+      });
       expect(p.avisos?.proximos[1].id).toBe("a1");
     });
 
@@ -157,14 +249,26 @@ describe("panoramaWhatsapp", () => {
   });
 
   describe("oficial", () => {
-    const disparo = (id: string, situacao: string, horas: number, falhas = 0, total = 10) => ({
+    const disparo = (
+      id: string,
+      situacao: string,
+      horas: number,
+      falhas = 0,
+      total = 10,
+    ) => ({
       id,
       titulo: `Disparo ${id}`,
       situacao,
       agendadoPara: new Date(AGORA.getTime() + horas * HORA),
       contagens: { total, falhas },
     });
-    const estado = { nome: "IPE", telefone: "+55 62 90000-0000", qualidade: "GREEN", limiteTier: "TIER_1K", lidoEm: "2026-11-24T14:00:00.000Z" };
+    const estado = {
+      nome: "IPE",
+      telefone: "+55 62 90000-0000",
+      qualidade: "GREEN",
+      limiteTier: "TIER_1K",
+      lidoEm: "2026-11-24T14:00:00.000Z",
+    };
 
     it("traz estado, disparos com falha e próximos (aprovado/enviando, até 7 dias)", async () => {
       m.lerEstadoOficial.mockResolvedValue(estado);
@@ -182,8 +286,18 @@ describe("panoramaWhatsapp", () => {
         estado,
         disparosComFalha: 2,
         proximos: [
-          { id: "d3", titulo: "Disparo d3", agendadoPara: new Date(AGORA.getTime() - 2 * HORA), pessoas: 12 },
-          { id: "d1", titulo: "Disparo d1", agendadoPara: new Date(AGORA.getTime() + 30 * HORA), pessoas: 40 },
+          {
+            id: "d3",
+            titulo: "Disparo d3",
+            agendadoPara: new Date(AGORA.getTime() - 2 * HORA),
+            pessoas: 12,
+          },
+          {
+            id: "d1",
+            titulo: "Disparo d1",
+            agendadoPara: new Date(AGORA.getTime() + 30 * HORA),
+            pessoas: 40,
+          },
         ],
       });
     });
@@ -191,7 +305,13 @@ describe("panoramaWhatsapp", () => {
     it("sem as variáveis, configurada é false", async () => {
       m.lerConfigOficial.mockReturnValue(null);
       const p = await panoramaWhatsapp(gestor, AGORA);
-      expect(p.oficial).toMatchObject({ falhou: false, configurada: false, estado: null, disparosComFalha: 0, proximos: [] });
+      expect(p.oficial).toMatchObject({
+        falhou: false,
+        configurada: false,
+        estado: null,
+        disparosComFalha: 0,
+        proximos: [],
+      });
     });
 
     it("falha na consulta dos disparos vira falhou:true e o resto continua", async () => {
@@ -206,6 +326,16 @@ describe("panoramaWhatsapp", () => {
       const p = await panoramaWhatsapp(gestor, AGORA, { comOficial: false });
       expect(p.oficial).toBeNull();
       expect(m.listarDisparos).not.toHaveBeenCalled();
+      expect(m.contarNovasCrm).not.toHaveBeenCalled();
+      expect(p.novasCrm).toBeNull();
+    });
+
+    it("traz as respostas novas do CRM; se a contagem falha, vira null e o resto continua", async () => {
+      expect((await panoramaWhatsapp(gestor, AGORA)).novasCrm).toBe(4);
+      m.contarNovasCrm.mockRejectedValue(new Error("falhou"));
+      const p = await panoramaWhatsapp(gestor, AGORA);
+      expect(p.novasCrm).toBeNull();
+      expect(p.numeros).toHaveLength(2);
     });
   });
 });
