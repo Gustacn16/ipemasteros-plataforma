@@ -92,6 +92,13 @@ describe("editarModelo", () => {
     const c = criarClienteOficial(config, f as unknown as typeof fetch);
     await expect(c.editarModelo("META9", { category: "UTILITY", components: [] })).rejects.toBeInstanceOf(ErroMeta);
   });
+  it("mostra o motivo detalhado da Meta (error_user_msg) quando o código não tem tradução", async () => {
+    const f = vi.fn(async () =>
+      json({ error: { code: 131009, message: "(#131009) Parameter value is not valid", error_user_msg: "Exemplo inválido" } }, 400),
+    );
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    await expect(c.criarModelo({})).rejects.toThrow("A Meta recusou: código 131009. (Exemplo inválido)");
+  });
 });
 
 describe("estadoNumero, criarModelo, inscreverApp", () => {

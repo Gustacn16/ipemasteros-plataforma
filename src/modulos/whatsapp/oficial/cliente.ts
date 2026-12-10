@@ -45,7 +45,7 @@ export function traduzirErroOficial(codigo: number | undefined, mensagem: string
   }
 }
 
-type RespostaMeta = { error?: { code?: number; message?: string } } & Record<string, unknown>;
+type RespostaMeta = { error?: { code?: number; message?: string; error_user_msg?: string; error_data?: { details?: string } } } & Record<string, unknown>;
 
 const ORIGEM_GRAPH = new URL(BASE_GRAPH).origin;
 /** Tempo máximo de cada chamada à Meta; ao estourar, cai em "Não foi possível falar com a Meta.". */
@@ -73,7 +73,10 @@ export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch
     const corpo = (await resposta.json().catch(() => ({}))) as RespostaMeta;
     if (!resposta.ok || corpo.error) {
       const codigo = corpo.error?.code;
-      throw new ErroMeta(traduzirErroOficial(codigo, corpo.error?.message ?? `HTTP ${resposta.status}`), codigo);
+      // error_user_msg / error_data.details dizem qual campo a Meta recusou; message costuma ser genérica.
+      const e = corpo.error;
+      const motivo = e?.error_user_msg || e?.error_data?.details || e?.message || `HTTP ${resposta.status}`;
+      throw new ErroMeta(traduzirErroOficial(codigo, motivo), codigo);
     }
     return corpo;
   }
