@@ -37,6 +37,7 @@ export type UsuarioCrm = { id: string; nome: string };
 type Detalhe = {
   cartao: CartaoCrm;
   nota: string | null;
+  descadastrado: boolean;
   respostas: {
     texto: string;
     recebidaEm: Date;
