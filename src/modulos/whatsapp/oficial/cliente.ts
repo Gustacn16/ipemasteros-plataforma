@@ -124,14 +124,31 @@ export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch
 
     async listarModelos() {
       const saida: { metaId: string; nome: string; situacao: string; motivo: string | null }[] = [];
-      let proxima: string | undefined = `${config.wabaId}/message_templates?fields=id,name,status,rejected_reason&limit=100`;
-      while (proxima) {
-        const r: RespostaMeta = await pedir(proxima, {});
+      // A Meta já recusou a leitura com "código 100 (Invalid parameter)": tenta de novo com menos
+      // parâmetros (sem limit, depois só os campos básicos) antes de desistir.
+      const tentativas = [
+        `${config.wabaId}/message_templates?fields=id,name,status,rejected_reason&limit=100`,
+        `${config.wabaId}/message_templates?fields=id,name,status,rejected_reason`,
+        `${config.wabaId}/message_templates?fields=id,name,status`,
+      ];
+      let primeira: RespostaMeta | undefined;
+      for (const [i, url] of tentativas.entries()) {
+        try {
+          primeira = await pedir(url, {});
+          break;
+        } catch (e) {
+          if (!(e instanceof ErroMeta) || e.codigo !== 100 || i === tentativas.length - 1) throw e;
+        }
+      }
+      let proxima: string | undefined;
+      let r: RespostaMeta | undefined = primeira;
+      while (r) {
         for (const t of (r.data as { id: string; name: string; status: string; rejected_reason?: string }[] | undefined) ?? []) {
           const motivo = t.rejected_reason && t.rejected_reason !== "NONE" ? t.rejected_reason : null;
           saida.push({ metaId: t.id, nome: t.name, situacao: t.status, motivo });
         }
         proxima = (r.paging as { next?: string } | undefined)?.next;
+        r = proxima ? await pedir(proxima, {}) : undefined;
       }
       return saida;
     },

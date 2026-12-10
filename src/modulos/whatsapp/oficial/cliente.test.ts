@@ -101,6 +101,26 @@ describe("editarModelo", () => {
   });
 });
 
+describe("listarModelos com código 100", () => {
+  it("tenta de novo com menos parâmetros", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(json({ error: { code: 100, message: "Invalid parameter" } }, 400))
+      .mockResolvedValueOnce(json({ error: { code: 100, message: "Invalid parameter" } }, 400))
+      .mockResolvedValueOnce(json({ data: [{ id: "M1", name: "a", status: "APPROVED" }] }));
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    expect(await c.listarModelos()).toEqual([{ metaId: "M1", nome: "a", situacao: "APPROVED", motivo: null }]);
+    expect(String(f.mock.calls[2][0])).toContain("fields=id,name,status");
+    expect(String(f.mock.calls[2][0])).not.toContain("limit");
+  });
+  it("desiste depois da última tentativa e não repete outro código", async () => {
+    const f = vi.fn(async () => json({ error: { code: 190, message: "x" } }, 400));
+    const c = criarClienteOficial(config, f as unknown as typeof fetch);
+    await expect(c.listarModelos()).rejects.toBeInstanceOf(ErroMeta);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("estadoNumero, criarModelo, inscreverApp", () => {
   it("lê o estado do número", async () => {
     const f = vi.fn(async () =>
