@@ -155,7 +155,11 @@ export function criarClienteOficial(config: ConfigOficial, fetchFn: typeof fetch
 
     async subirExemplo(bytes: Uint8Array, tipo: string): Promise<string> {
       const app = await pedir("app", {});
-      const sessao = await postJson(`${String(app.id)}/uploads?file_length=${bytes.byteLength}&file_type=${encodeURIComponent(tipo)}`);
+      // A Meta pede o nome do arquivo na sessão de upload; sem ele o recibo (h) pode ser recusado no modelo (131009).
+      const extensao = tipo.split("/")[1]?.replace("jpeg", "jpg") ?? "bin";
+      const sessao = await postJson(
+        `${String(app.id)}/uploads?file_name=exemplo.${extensao}&file_length=${bytes.byteLength}&file_type=${encodeURIComponent(tipo)}`,
+      );
       const r = await pedir(
         String(sessao.id),
         { method: "POST", headers: { file_offset: "0" }, body: bytes as unknown as BodyInit },

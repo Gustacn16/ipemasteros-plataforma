@@ -177,7 +177,8 @@ export async function enviarParaAprovacao(ator: UsuarioAtual, id: string): Promi
   let resposta: { metaId: string; situacao: string };
   let handle: string | null = null;
   try {
-    if (modelo.midia && !modelo.midia.handleExemplo) {
+    // Sobe o exemplo a cada envio: um recibo guardado de outra tentativa pode não valer mais (131009).
+    if (modelo.midia) {
       handle = await cliente.subirExemplo(new Uint8Array(modelo.midia.dados), modelo.midia.tipo);
       await prisma.midiaOficial.update({ where: { id: modelo.midia.id }, data: { handleExemplo: handle } });
     }

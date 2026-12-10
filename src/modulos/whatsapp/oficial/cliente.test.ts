@@ -185,7 +185,7 @@ describe("subirExemplo", () => {
     expect(await c.subirExemplo(bytes, "video/mp4")).toBe("HANDLE");
     const calls = f.mock.calls as unknown as [string, RequestInit][];
     expect(calls[0][0]).toBe(`${BASE_GRAPH}/app`);
-    expect(calls[1][0]).toBe(`${BASE_GRAPH}/APP1/uploads?file_length=3&file_type=video%2Fmp4`);
+    expect(calls[1][0]).toBe(`${BASE_GRAPH}/APP1/uploads?file_name=exemplo.mp4&file_length=3&file_type=video%2Fmp4`);
     expect(calls[1][1].method).toBe("POST");
     expect(calls[2][0]).toBe(`${BASE_GRAPH}/upload:abc`);
     const h = calls[2][1].headers as Record<string, string>;

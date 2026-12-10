@@ -172,6 +172,13 @@ describe("enviarParaAprovacao", () => {
     expect(banco.estado.modelos[0]).toMatchObject({ situacao: "em_analise", metaId: "meta-1" });
     expect(banco.estado.modelos[0].enviadoParaAprovacaoEm).toBeInstanceOf(Date);
   });
+  it("sobe o exemplo de novo mesmo se já houver um recibo guardado", async () => {
+    const id = await comVideo();
+    banco.estado.midias[0].handleExemplo = "handle-velho";
+    await enviarParaAprovacao(gestor, id);
+    expect(banco.estado.chamadas).toEqual(["subirExemplo", "criarModelo"]);
+    expect(banco.estado.midias[0].handleExemplo).toBe("handle-1");
+  });
   it("erro da Meta vira ErroNegocio e o modelo continua rascunho", async () => {
     const { id } = await salvarModelo(gestor, valido);
     banco.estado.erroCriar = new ErroMeta("A Meta recusou: código 132000.", 132000);
