@@ -109,3 +109,24 @@
 - [ ] **Step 2: Visão geral**: para quem tem `whatsapp:oficial` e `contarNovasCrm > 0`, aviso "X resposta(s) nova(s) no CRM" com link `/whatsapp/crm`.
 - [ ] **Step 3: Testes + typecheck passam** (`npx vitest run src/modulos/whatsapp/`).
 - [ ] **Step 4: Commit** `feat(whatsapp): relatório e visão geral apontam para o CRM`.
+
+### Task 5: Gestão de modelos em tabela (pedido extra do Gustavo, 2026-12-10)
+
+Gustavo pediu a tela de Modelos no estilo do Gerenciador da Meta: tabela com situação colorida ("em análise amarelo, aprovado verde e tal").
+
+**Files:**
+- Modify: `src/modulos/whatsapp/componentes/oficial-modelos.tsx` (vira tabela), `src/app/(app)/whatsapp/modelos/page.tsx` (filtros por parâmetros de busca: `busca`, `categoria`, `situacao`)
+- Modify: `src/modulos/whatsapp/oficial/cliente.ts` (`listarModelos` passa a pedir e devolver `category`), `src/modulos/whatsapp/oficial/modelos.ts` (`sincronizarModelos` atualiza `categoria` local quando a Meta mudou; `ModeloNaTela` ganha a data da última mudança), testes correspondentes (`cliente.test.ts`, `modelos.test.ts`)
+- `ModeloOficial.atualizadoEm` já existe. Migração nova para `categoriaMudouEm` ( `prisma/migrations/20261210130000_modelos_atualizado_em/migration.sql`).
+
+**Regras:**
+- Cores da situação (chip): Rascunho = cinza; Em análise = amarelo; Aprovado = verde; Recusado = vermelho; Pausado = laranja; Desativado = cinza escuro. Mesmas cores em tema claro e escuro (usar classes com variante `dark:`).
+- Colunas: Nome (com prévia do corpo em 1 linha, cortada, embaixo, como na Meta), Categoria, Situação, Cabeçalho (Nenhum/Texto/Imagem/Vídeo), Última atualização, Ações.
+- Ações por linha: abrir (expande a linha mostrando o `FormModelo` quando editável — rascunho/recusado — ou a `PreviaModelo`), e o motivo da recusa em vermelho quando recusado.
+- Acima da tabela: contadores clicáveis por situação ("Aprovados 1 · Em análise 2 · Recusados 0 · Rascunhos 2") que aplicam o filtro; busca por nome; filtro de categoria.
+- Quando a sincronização muda a categoria (a Meta reclassificou), mostrar na linha um aviso amarelo "A Meta mudou a categoria para Marketing" — guardar em campo `categoriaMudouEm DateTime?` (na mesma migração) e mostrar enquanto existir; some quando o modelo for editado e reenviado.
+- Mobile: a tabela rola na horizontal ou vira lista; nada pode ficar cortado.
+
+- [ ] **Step 1: Testes**: `listarModelos` do cliente devolve `categoria` a partir de `category` ("MARKETING" → "marketing"); `sincronizarModelos` com local `utilidade` e remoto `MARKETING` grava `categoria:"marketing"` e `categoriaMudouEm`, e conta como atualizado; remoto sem `category` não mexe na categoria.
+- [ ] **Step 2: Ver falhar; implementar; testes + typecheck passam.**
+- [ ] **Step 3: Commit** `feat(whatsapp): modelos em tabela com situação colorida`.
