@@ -1,6 +1,6 @@
 // Cliente da Cloud API do WhatsApp (Meta). Sem "server-only" para poder ser testado com
 // fetch falso. O token vai só no header, nunca na URL nem em mensagem de erro; o erro
-// original da Meta nunca é repassado, só uma mensagem em português.
+// original da Meta só aparece (curto, sem token) quando o código não tem tradução.
 import type { ModeloOficial } from "@/generated/prisma/client";
 import { BASE_GRAPH, ErroMeta } from "@/lib/meta-graph";
 import { variaveisDoTexto, type BotaoModelo } from "./regras";
@@ -8,14 +8,21 @@ import { variaveisDoTexto, type BotaoModelo } from "./regras";
 export type ConfigOficial = { token: string; numeroId: string; wabaId: string };
 
 export function lerConfigOficial(env: Record<string, string | undefined> = process.env): ConfigOficial | null {
-  const token = env.WHATSAPP_OFICIAL_TOKEN;
-  const numeroId = env.WHATSAPP_OFICIAL_NUMERO_ID;
-  const wabaId = env.WHATSAPP_OFICIAL_WABA_ID;
+  // trim: um espaço ou quebra de linha colado no painel quebraria o endereço da Meta.
+  const token = env.WHATSAPP_OFICIAL_TOKEN?.trim();
+  const numeroId = env.WHATSAPP_OFICIAL_NUMERO_ID?.trim();
+  const wabaId = env.WHATSAPP_OFICIAL_WABA_ID?.trim();
   if (!token || !numeroId || !wabaId) return null;
   return { token, numeroId, wabaId };
 }
 
-export function traduzirErroOficial(codigo: number | undefined, _mensagem: string): string {
+/** Mensagem original da Meta, curta e sem nada que pareça token, para o código desconhecido. */
+function detalheMeta(mensagem: string): string {
+  const limpa = mensagem.replace(/EA[A-Za-z0-9]{20,}/g, "[token]").replace(/\s+/g, " ").trim().slice(0, 200);
+  return limpa ? ` (${limpa})` : "";
+}
+
+export function traduzirErroOficial(codigo: number | undefined, mensagem: string): string {
   switch (codigo) {
     case 190:
       return "O token da Meta venceu ou foi revogado.";
@@ -34,7 +41,7 @@ export function traduzirErroOficial(codigo: number | undefined, _mensagem: strin
     case 80007:
       return "Muitos envios seguidos; tente mais tarde.";
     default:
-      return `A Meta recusou: código ${codigo ?? "desconhecido"}.`;
+      return `A Meta recusou: código ${codigo ?? "desconhecido"}.${detalheMeta(mensagem)}`;
   }
 }
 

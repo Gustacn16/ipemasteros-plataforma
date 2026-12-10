@@ -12,7 +12,7 @@ describe("lerConfigOficial", () => {
   });
   it("devolve o objeto com as três", () => {
     expect(
-      lerConfigOficial({ WHATSAPP_OFICIAL_TOKEN: "T", WHATSAPP_OFICIAL_NUMERO_ID: "1", WHATSAPP_OFICIAL_WABA_ID: "2" }),
+      lerConfigOficial({ WHATSAPP_OFICIAL_TOKEN: "T", WHATSAPP_OFICIAL_NUMERO_ID: "1", WHATSAPP_OFICIAL_WABA_ID: " 2\n" }),
     ).toEqual({ token: "T", numeroId: "1", wabaId: "2" });
   });
 });
@@ -190,7 +190,9 @@ describe("traduzirErroOficial", () => {
     expect(traduzirErroOficial(133010, "")).toBe("O número oficial ainda não foi registrado na Meta.");
     expect(traduzirErroOficial(131056, "")).toBe("Muitos envios seguidos; tente mais tarde.");
     expect(traduzirErroOficial(80007, "")).toBe("Muitos envios seguidos; tente mais tarde.");
-    expect(traduzirErroOficial(999, "x")).toBe("A Meta recusou: código 999.");
+    expect(traduzirErroOficial(999, "")).toBe("A Meta recusou: código 999.");
+    expect(traduzirErroOficial(100, "Unsupported get request.")).toBe("A Meta recusou: código 100. (Unsupported get request.)");
+    expect(traduzirErroOficial(100, "bad EAAG1234567890abcdefghijKLMN token")).toBe("A Meta recusou: código 100. (bad [token] token)");
   });
 });
 
