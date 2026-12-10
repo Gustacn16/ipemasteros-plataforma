@@ -11,6 +11,7 @@ import { ErroPermissao, temPermissao } from "@/lib/permissoes";
 import { prisma } from "@/lib/prisma";
 import type { UsuarioAtual } from "@/lib/sessao";
 import type { BotaoModelo } from "./regras";
+import { ETAPAS_CRM, ROTULO_ETAPA_CRM } from "../regras/crm-tela";
 
 const ESCOPO = "whatsapp:oficial";
 const LIMITE_PADRAO = 50;
@@ -19,22 +20,7 @@ const MAX_TAG = 30;
 const MAX_HISTORICO = 100;
 const MSG_TAG_REPETIDA = "Já existe uma tag com esse nome.";
 
-/** Etapas na ordem das colunas do quadro. */
-export const ETAPAS_CRM: EtapaCrm[] = [
-  "nova",
-  "em_atendimento",
-  "resolvida",
-  "sem_interesse",
-  "saiu",
-];
-
-export const ROTULO_ETAPA_CRM: Record<EtapaCrm, string> = {
-  nova: "Nova",
-  em_atendimento: "Em atendimento",
-  resolvida: "Resolvida",
-  sem_interesse: "Sem interesse",
-  saiu: "Saiu",
-};
+export { ETAPAS_CRM, ROTULO_ETAPA_CRM };
 
 /** Paleta fixa das tags (cores 500 do Tailwind: azul, verde, âmbar, vermelho, violeta, rosa, turquesa, cinza). Atribuída pela ordem de criação. */
 export const PALETA_TAGS_CRM = [

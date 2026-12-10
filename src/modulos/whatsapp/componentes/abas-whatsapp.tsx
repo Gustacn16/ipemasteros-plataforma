@@ -28,6 +28,11 @@ const SECOES = [
     ],
   },
   {
+    chave: "crm",
+    rotulo: "CRM",
+    abas: [{ chave: "crm", href: "/whatsapp/crm", rotulo: "Quadro", permissoes: ["whatsapp:oficial"] }],
+  },
+  {
     chave: "oficial",
     rotulo: "API oficial",
     abas: [

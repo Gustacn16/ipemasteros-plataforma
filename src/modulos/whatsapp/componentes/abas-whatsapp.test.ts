@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { abasDoPapel, secoesDoPapel } from "./abas-whatsapp";
 
 describe("secoesDoPapel / abasDoPapel", () => {
-  it("gestor vê as cinco seções na ordem", () => {
-    expect(secoesDoPapel("gestor").map((s) => s.chave)).toEqual(["visao-geral", "grupos", "equipe", "oficial", "configuracoes"]);
+  it("gestor vê as seis seções na ordem", () => {
+    expect(secoesDoPapel("gestor").map((s) => s.chave)).toEqual(["visao-geral", "grupos", "equipe", "crm", "oficial", "configuracoes"]);
     expect(abasDoPapel("gestor").map((a) => a.chave)).toEqual([
-      "visao-geral", "grupos", "avisos", "atendimento", "leads", "cs", "conversas", "disparos", "modelos", "numeros", "configuracoes",
+      "visao-geral", "grupos", "avisos", "atendimento", "leads", "cs", "conversas", "crm", "disparos", "modelos", "numeros", "configuracoes",
     ]);
   });
   it("vendedor vê só Equipe (Conversas) e Configurações (Números)", () => {
@@ -32,6 +32,13 @@ describe("secoesDoPapel / abasDoPapel", () => {
       ["modelos", "/whatsapp/modelos", "Modelos"],
     ]);
     expect(secoesDoPapel("comercial").map((s) => s.chave)).not.toContain("oficial");
+  });
+  it("CRM fica entre Equipe e API oficial, só para whatsapp:oficial", () => {
+    const crm = secoesDoPapel("gestor").find((s) => s.chave === "crm");
+    expect(crm?.rotulo).toBe("CRM");
+    expect(crm?.href).toBe("/whatsapp/crm");
+    expect(crm?.abas.map((a) => [a.chave, a.href, a.rotulo])).toEqual([["crm", "/whatsapp/crm", "Quadro"]]);
+    expect(secoesDoPapel("comercial").map((s) => s.chave)).not.toContain("crm");
   });
   it("comercial não vê atendimento, leads nem cs", () => {
     const comercial = abasDoPapel("comercial").map((a) => a.chave);
