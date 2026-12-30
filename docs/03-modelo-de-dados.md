@@ -3,7 +3,7 @@
 Visão geral das entidades e de como os módulos se relacionam. Os campos detalhados de cada entidade estão no doc do módulo (`docs/modulos/`).
 
 ## Convenções
-- **Banco:** MySQL 8 (Hostinger), charset `utf8mb4`, collation `utf8mb4_unicode_ci` nas tabelas **e na conexão** (`src/lib/url-banco.ts`). Sem isso, o LIKE do Prisma (`contains`, `startsWith`, `endsWith`) dá "Illegal mix of collations" (1267) na Hostinger.
+- **Banco:** MySQL 8 (Hostinger), charset `utf8mb4`, collation `utf8mb4_0900_ai_ci`.
 - **Prisma:** model em `PascalCase` singular (`Aluno`) mapeado para tabela `snake_case` plural (`@@map("alunos")`). Campos em `camelCase` mapeados para `snake_case` (`@map`).
 - **IDs:** `String @id @default(cuid())`.
 - **Auditoria de linha:** todo model tem `criadoEm` e `atualizadoEm`. Os de negócio também têm `criadoPorId`.

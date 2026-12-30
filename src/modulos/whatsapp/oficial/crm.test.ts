@@ -30,10 +30,8 @@ const banco = vi.hoisted(() => {
       if (campo === "AND")
         return (cond as L[]).every((c) => casa(linha, c, tipo));
       if (cond && typeof cond === "object" && !(cond instanceof Date)) {
-        if ("contains" in cond)
-          return String(linha[campo] ?? "")
-            .toLowerCase()
-            .includes(String(cond.contains).toLowerCase());
+        // No MySQL da Hostinger o LIKE dá erro 1267 (collation).
+        if ("contains" in cond) throw new Error("LIKE não é permitido");
         if ("in" in cond) return cond.in.includes(linha[campo]);
         if ("not" in cond) return linha[campo] !== cond.not;
         if ("gte" in cond)
@@ -385,7 +383,7 @@ describe("quadroCrm", () => {
     expect(d2.ultimaResposta?.texto).toBe("ok");
   });
 
-  it("monta o where com disparo, tag e desde; busca de nome não procura telefone", async () => {
+  it("monta o where com disparo, tag e desde", async () => {
     const desde = hora(8);
     await crm.quadroCrm(gestor, { disparoId: "d1", tagId: "t1", desde });
     expect(banco.estado.wheres[0]).toEqual({
@@ -396,14 +394,6 @@ describe("quadroCrm", () => {
       ],
       etapaCrm: "nova",
     });
-    banco.estado.wheres = [];
-    await crm.quadroCrm(gestor, { busca: "Ana 12" });
-    expect(banco.estado.wheres[0]!.AND[0].OR).toEqual([
-      { nome: { contains: "Ana 12" } },
-    ]);
-    banco.estado.wheres = [];
-    await crm.quadroCrm(gestor, { busca: "(62) 9912" });
-    expect(banco.estado.wheres[0]!.AND[0].OR).toHaveLength(2);
   });
 
   it("limite inválido usa o padrão", async () => {

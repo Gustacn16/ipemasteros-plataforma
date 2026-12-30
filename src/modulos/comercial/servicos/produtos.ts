@@ -4,6 +4,7 @@ import { ErroNegocio } from "@/lib/erros";
 import { prisma } from "@/lib/prisma";
 import { turmasAbertasPorProduto } from "@/modulos/academico/servicos/venda-aluno";
 import type { UsuarioAtual } from "@/lib/sessao";
+import { nomeBusca } from "@/modulos/academico/regras/normalizar";
 import type { DadosLink, DadosOferta, DadosProduto, FiltrosProdutos, FormaPagamento } from "../esquemas/produto";
 import { ficaPadrao, podeExcluirProduto } from "../regras/produto";
 import { MENSAGEM_NAO_ENCONTRADO, exigirPermissaoComercial } from "./acesso";
@@ -42,8 +43,6 @@ export async function listarProdutos(ator: UsuarioAtual, filtros: FiltrosProduto
       excluidoEm: null,
       ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
       ...(filtros.area ? { area: filtros.area } : {}),
-      // A collation do MySQL já compara sem diferenciar maiúsculas e acentos.
-      ...(filtros.busca ? { nome: { contains: filtros.busca } } : {}),
       ...(filtros.situacao === "ativos" ? { ativo: true } : filtros.situacao === "inativos" ? { ativo: false } : {}),
     },
     orderBy: [{ tipo: "asc" }, { nome: "asc" }],
@@ -62,7 +61,9 @@ export async function listarProdutos(ator: UsuarioAtual, filtros: FiltrosProduto
       _count: { select: { ofertas: true, links: true } },
     },
   });
-  return produtos.map(({ ofertas, _count, ...p }) => ({
+  // Filtra no código, não com LIKE, que dá erro 1267 (collation) no MySQL da Hostinger.
+  const busca = nomeBusca(filtros.busca ?? "");
+  return produtos.filter((p) => nomeBusca(p.nome).includes(busca)).map(({ ofertas, _count, ...p }) => ({
     ...p,
     ofertaPadrao: ofertas[0]
       ? { precoCheio: texto(ofertas[0].precoCheio), parcelas: ofertas[0].parcelas, valorParcela: texto(ofertas[0].valorParcela) }

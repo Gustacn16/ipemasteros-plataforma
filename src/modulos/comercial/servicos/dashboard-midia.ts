@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { UsuarioAtual } from "@/lib/sessao";
+import { nomeBusca } from "@/modulos/academico/regras/normalizar";
 import { mesesDaJanela, variacao } from "../regras/dashboard";
 import { mesAnterior, mesSeguinte, primeiroDiaDoMes } from "../regras/meta";
 import {
@@ -61,10 +62,12 @@ export async function obterMidia(ator: UsuarioAtual, filtros: FiltroCampanhas & 
   ]);
   const f = filtrosValidos(filtros, { contas: contas.map((c) => c.id), campanhas: campanhasOpcoes });
 
+  // Filtra no código, não com LIKE, que dá erro 1267 (collation) no MySQL da Hostinger.
+  const busca = nomeBusca(f.busca ?? "");
   const filtroCampanha: Prisma.CampanhaAnuncioWhereInput = {
     conta: CONTA_VALIDA,
     ...(f.conta ? { contaId: f.conta } : {}),
-    ...(f.busca ? { nome: { contains: f.busca } } : {}),
+    ...(busca ? { id: { in: campanhasOpcoes.filter((c) => nomeBusca(c.nome).includes(busca)).map((c) => c.id) } } : {}),
     ...(f.situacao === "ativas" ? { status: "ACTIVE" } : f.situacao === "pausadas" ? { status: { not: "ACTIVE" } } : {}),
   };
   const [metricas, metricasCriativos] = await Promise.all([

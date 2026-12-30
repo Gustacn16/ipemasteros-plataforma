@@ -10,6 +10,7 @@ import { ErroNegocio } from "@/lib/erros";
 import { ErroPermissao, temPermissao } from "@/lib/permissoes";
 import { prisma } from "@/lib/prisma";
 import type { UsuarioAtual } from "@/lib/sessao";
+import { nomeBusca } from "@/modulos/academico/regras/normalizar";
 import type { BotaoModelo } from "./regras";
 import { ETAPAS_CRM, ROTULO_ETAPA_CRM } from "../regras/crm-tela";
 
@@ -118,7 +119,24 @@ function paraCartao(c: ContatoComCartao): CartaoCrm {
   };
 }
 
-function ondeDosFiltros(f: FiltrosCrm): Prisma.ContatoOficialWhereInput {
+/**
+ * Contatos do quadro com o nome ou o telefone buscado. Filtra no código, não com LIKE,
+ * que dá erro 1267 (collation) no MySQL da Hostinger. Só lê quem já respondeu.
+ */
+async function idsDaBusca(busca: string): Promise<string[]> {
+  const nome = nomeBusca(busca);
+  // Só procura no telefone se a busca parece um telefone (dígitos e pontuação).
+  const digitos = /^[\d\s()+-]+$/.test(busca) ? busca.replace(/\D/g, "") : "";
+  const contatos = await prisma.contatoOficial.findMany({
+    where: { etapaCrm: { not: null } },
+    select: { id: true, nome: true, telefone: true },
+  });
+  return contatos
+    .filter((c) => nomeBusca(c.nome).includes(nome) || (digitos !== "" && c.telefone.includes(digitos)))
+    .map((c) => c.id);
+}
+
+async function ondeDosFiltros(f: FiltrosCrm): Promise<Prisma.ContatoOficialWhereInput> {
   const e: Prisma.ContatoOficialWhereInput[] = [];
   if (f.disparoId)
     e.push({ respostas: { some: { envio: { disparoId: f.disparoId } } } });
@@ -126,16 +144,7 @@ function ondeDosFiltros(f: FiltrosCrm): Prisma.ContatoOficialWhereInput {
   if (f.responsavelId) e.push({ responsavelId: f.responsavelId });
   if (f.desde) e.push({ ultimaRespostaEm: { gte: f.desde } });
   const busca = f.busca?.trim().slice(0, 100);
-  if (busca) {
-    const digitos = busca.replace(/\D/g, "");
-    const ou: Prisma.ContatoOficialWhereInput[] = [
-      { nome: { contains: busca } },
-    ];
-    // Só procura no telefone se a busca parece um telefone (dígitos e pontuação).
-    if (digitos && /^[\d\s()+-]+$/.test(busca))
-      ou.push({ telefone: { contains: digitos } });
-    e.push({ OR: ou });
-  }
+  if (busca) e.push({ id: { in: await idsDaBusca(busca) } });
   return { AND: e };
 }
 
@@ -151,7 +160,7 @@ export async function quadroCrm(
     ? Math.floor(filtros.limite!)
     : LIMITE_PADRAO;
   const limite = Math.min(Math.max(pedido, 1), 500);
-  const base = ondeDosFiltros(filtros);
+  const base = await ondeDosFiltros(filtros);
   const porEtapa = await Promise.all(
     ETAPAS_CRM.map(async (etapa) => {
       const where: Prisma.ContatoOficialWhereInput = {
