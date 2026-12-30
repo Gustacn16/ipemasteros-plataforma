@@ -14,7 +14,7 @@ import { AvisoAgendasComErro } from "@/modulos/agenda/componentes/minhas-agendas
 import { PainelEvento, PainelLateral } from "@/modulos/agenda/componentes/painel-evento";
 import { CabecalhoAgenda, VisaoPadraoCelular } from "@/modulos/agenda/componentes/cabecalho-agenda";
 import { lerData, lerFiltro, lerVisao } from "@/modulos/agenda/componentes/filtro";
-import { ID_MODELO_EVENTO, itensDaAgenda, urlAgenda } from "@/modulos/agenda/componentes/item-agenda";
+import { ID_MODELO_EVENTO, itensDaAgenda, itensDeCirurgia, urlAgenda } from "@/modulos/agenda/componentes/item-agenda";
 import { VisaoLista } from "@/modulos/agenda/componentes/visao-lista";
 import { VisaoMes } from "@/modulos/agenda/componentes/visao-mes";
 import { VisaoSemana } from "@/modulos/agenda/componentes/visao-semana";
@@ -27,6 +27,7 @@ import { eventosDasMinhasAgendas } from "@/modulos/agenda/servicos/agendas-exter
 import { listarEventos, listarTurmas, obterEvento } from "@/modulos/agenda/servicos/eventos";
 import { listarTarefasComEntrega } from "@/modulos/agenda/servicos/tarefas-na-agenda";
 import { listarTipos } from "@/modulos/agenda/servicos/tipos";
+import { datasParaAgenda } from "@/modulos/cirurgias/servicos/cirurgias";
 import { diaEmSaoPaulo } from "@/modulos/tarefas/regras/prazo";
 import { navegaEmEspacos } from "@/modulos/tarefas/servicos/acesso";
 
@@ -58,13 +59,14 @@ export default async function PaginaAgenda({ searchParams }: PageProps<"/agenda"
 
   const institucional = podeVerInstitucional(usuario.papel);
   const comTarefas = temPermissao(usuario.papel, "tarefas:usar");
+  const comCirurgias = temPermissao(usuario.papel, "cirurgias:ver");
   const podeEditar = temPermissao(usuario.papel, "agenda:editar_institucional");
   // Um painel por vez: o evento vence o formulário. Formulário só para quem edita.
   const idEvento = texto(busca.evento);
   const novo = !idEvento && podeEditar && (busca.novo === "evento" || busca.novo === "lote") ? busca.novo : null;
   // As entregas da semana contam mesmo com a camada de tarefas desligada.
   const tarefasForaDaTela = comTarefas && !(filtro.tarefas && resumoCarregado);
-  const [eventos, tarefas, tipos, turmas, detalhe, pessoal, resumo, tarefasResumo] = await Promise.all([
+  const [eventos, tarefas, tipos, turmas, detalhe, pessoal, resumo, tarefasResumo, cirurgias, cirurgiasResumo] = await Promise.all([
     institucional ? listarEventos(usuario, { de, ate, tipos: filtro.tipos, turma: filtro.turma }) : [],
     comTarefas && filtro.tarefas ? listarTarefasComEntrega(usuario, { de, ate }) : [],
     institucional ? listarTipos(usuario, { incluirInativos: false }) : [],
@@ -80,6 +82,8 @@ export default async function PaginaAgenda({ searchParams }: PageProps<"/agenda"
           eventosDasMinhasAgendas(usuario, hoje, fimResumo, filtro.desligadas),
         ]),
     tarefasForaDaTela ? listarTarefasComEntrega(usuario, { de: hoje, ate: fimResumo }) : null,
+    filtro.cirurgias ? datasParaAgenda(usuario, { de, ate }) : [],
+    filtro.cirurgias && !resumoCarregado ? datasParaAgenda(usuario, { de: hoje, ate: fimResumo }) : [],
   ]);
 
   // O professor não abre listas: a tarefa leva a Minhas tarefas.
@@ -89,6 +93,7 @@ export default async function PaginaAgenda({ searchParams }: PageProps<"/agenda"
       evento: (id) => urlAgenda(busca, { evento: id, novo: null }),
       tarefa: (t) => (abreLista ? `/tarefas/listas/${t.listaId}?tarefa=${t.id}` : "/tarefas/minhas"),
     }),
+    ...itensDeCirurgia(cirurgias),
     // Convertidos aqui no servidor: para o navegador vão só textos (dia e hora de São Paulo), sem Date nem URL.
     ...itensPessoais(pessoal.eventos, pessoal.agendas),
   ];
@@ -99,6 +104,7 @@ export default async function PaginaAgenda({ searchParams }: PageProps<"/agenda"
   const itensResumo = resumo
     ? [
         ...itensDaAgenda(resumo[0], filtro.tarefas ? (tarefasResumo ?? []) : [], semLink),
+        ...itensDeCirurgia(cirurgiasResumo),
         ...itensPessoais(resumo[1].eventos, resumo[1].agendas),
       ]
     : itens;
@@ -167,6 +173,7 @@ export default async function PaginaAgenda({ searchParams }: PageProps<"/agenda"
         turmas={turmas}
         mostrarInstitucional={institucional}
         mostrarTarefas={comTarefas}
+        mostrarCirurgias={comCirurgias}
       />
       <AvisoAgendasComErro agendas={pessoal.agendas} />
       {visao === "mes" && <VisaoMes data={data} itens={itens} hoje={hoje} hrefDia={hrefDia} />}

@@ -900,6 +900,7 @@ model Venda {
   criadoPor          Usuario             @relation("VendasRegistradas", fields: [criadoPorId], references: [id])
   avaliacoesConversa AvaliacaoConversa[]
   matricula          Matricula?
+  cirurgia           Cirurgia?
 
   @@index([dataVenda])
   @@index([vendedorId, dataVenda])
@@ -936,6 +937,50 @@ model ConfiguracaoComercial {
   atualizadoEm        DateTime @updatedAt @map("atualizado_em")
 
   @@map("configuracoes_comercial")
+}
+
+// ─── Cirurgias (pacientes modelo) ───────────────────────────────────────────
+
+/// Dia de cirurgia com vagas. Um registro por dia.
+model DataCirurgia {
+  id           String   @id @default(cuid())
+  dia          DateTime @unique @db.Date
+  /// Turma que opera no dia (ex.: "Turma 4").
+  descricao    String   @db.VarChar(80)
+  vagas        Int      @default(2)
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  cirurgias Cirurgia[]
+
+  @@map("datas_cirurgia")
+}
+
+/// Preparo do paciente de uma venda de transplante. Nome, WhatsApp, tipo e valor vêm da venda.
+/// Nasce quando a venda ganha data ou quando alguém marca o primeiro item do checklist.
+model Cirurgia {
+  id                 String    @id @default(cuid())
+  vendaId            String    @unique @map("venda_id")
+  /// Nulo = aguardando data. Ocupa uma vaga do dia enquanto preenchido.
+  dataId             String?   @map("data_id")
+  /// Nulo = vale a entrada da venda (paga se maior que zero).
+  entradaPaga        Boolean?  @map("entrada_paga")
+  contratoAssinado   Boolean   @default(false) @map("contrato_assinado")
+  examesSangue       Boolean   @default(false) @map("exames_sangue")
+  riscoCirurgico     Boolean   @default(false) @map("risco_cirurgico")
+  consultaPresencial Boolean   @default(false) @map("consulta_presencial")
+  lancadoAmigo       Boolean   @default(false) @map("lancado_amigo")
+  /// Nulo = vale a entrada da venda.
+  valorRecebido      Decimal?  @map("valor_recebido") @db.Decimal(12, 2)
+  realizadaEm        DateTime? @map("realizada_em")
+  criadoEm           DateTime  @default(now()) @map("criado_em")
+  atualizadoEm       DateTime  @updatedAt @map("atualizado_em")
+
+  venda Venda         @relation(fields: [vendaId], references: [id], onDelete: Cascade)
+  data  DataCirurgia? @relation(fields: [dataId], references: [id], onDelete: Restrict)
+
+  @@index([dataId])
+  @@map("cirurgias")
 }
 
 // ─── Acadêmico ──────────────────────────────────────────────────────────────

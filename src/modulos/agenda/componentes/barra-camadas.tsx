@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckSquareIcon, LayersIcon, XIcon } from "lucide-react";
+import { CheckSquareIcon, HospitalIcon, LayersIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { Button } from "@/componentes/ui/button";
@@ -28,13 +28,14 @@ type Props = {
   turmas: string[];
   mostrarInstitucional: boolean;
   mostrarTarefas: boolean;
+  mostrarCirurgias: boolean;
 };
 
 const chip =
   "inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 outline-none";
 
 /** Camadas da agenda: tipos de evento da IPEMaster, turma, Minhas tarefas e as agendas pessoais. Ficam salvas até Limpar. */
-export function BarraCamadas({ filtro, tipos, agendas = [], turmas, mostrarInstitucional, mostrarTarefas }: Props) {
+export function BarraCamadas({ filtro, tipos, agendas = [], turmas, mostrarInstitucional, mostrarTarefas, mostrarCirurgias }: Props) {
   const { aplicar, pendente } = useAplicarFiltroAgenda();
   const ids = tipos.map((t) => t.id);
   const ligado = (id: string) => filtro.tipos.length === 0 || filtro.tipos.includes(id);
@@ -42,7 +43,7 @@ export function BarraCamadas({ filtro, tipos, agendas = [], turmas, mostrarInsti
   const idsAgendas = new Set(agendas.map((a) => a.id));
   // Só contam as desligadas que ainda existem (uma agenda removida pode ter ficado no cookie).
   const desligadas = filtro.desligadas.filter((id) => idsAgendas.has(id));
-  const total = (filtro.tipos.length > 0 ? 1 : 0) + (filtro.turma ? 1 : 0) + (filtro.tarefas ? 0 : 1) + desligadas.length;
+  const total = (filtro.tipos.length > 0 ? 1 : 0) + (filtro.turma ? 1 : 0) + (filtro.tarefas ? 0 : 1) + (mostrarCirurgias && !filtro.cirurgias ? 1 : 0) + desligadas.length;
 
   function alternarAgenda(id: string) {
     const novas = desligadas.includes(id) ? desligadas.filter((a) => a !== id) : [...desligadas, id];
@@ -111,6 +112,18 @@ export function BarraCamadas({ filtro, tipos, agendas = [], turmas, mostrarInsti
         >
           <CheckSquareIcon className="text-primary size-3.5" aria-hidden />
           Minhas tarefas
+        </button>
+      )}
+      {mostrarCirurgias && (
+        <button
+          type="button"
+          aria-pressed={filtro.cirurgias}
+          disabled={pendente}
+          onClick={() => aplicar({ ...filtro, cirurgias: !filtro.cirurgias })}
+          className={cn(chip, filtro.cirurgias ? "bg-card border-perigo" : "text-muted-foreground border-dashed opacity-70 hover:opacity-100")}
+        >
+          <HospitalIcon className="text-perigo size-3.5" aria-hidden />
+          Cirurgias
         </button>
       )}
       {agendas.length > 0 && (

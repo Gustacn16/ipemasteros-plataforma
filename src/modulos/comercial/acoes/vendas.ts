@@ -8,7 +8,10 @@ import { esquemaVenda } from "../esquemas/venda";
 import { avisarVendaNova } from "../servicos/aviso-venda";
 import { criarVenda, editarVenda, excluirVenda } from "../servicos/vendas";
 
-const revalidarComercial = () => revalidatePath("/comercial", "layout");
+const revalidarComercial = () => {
+  revalidatePath("/comercial", "layout");
+  revalidatePath("/cirurgias");
+};
 
 /** Cria a venda (sem `id`) ou edita a existente (com `id`). */
 export async function salvarVendaAcao(_: EstadoAcao, formData: FormData): Promise<EstadoAcao> {

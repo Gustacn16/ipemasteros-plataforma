@@ -51,6 +51,9 @@ O catálogo é **único no sistema**: o Acadêmico vai usar os mesmos produtos (
 ## Permissões
 Ver `docs/04-seguranca-permissoes.md` (papel `comercial` e permissões `comercial:*`). Admin e gestor gerenciam tudo; o papel `comercial` (vendedor) consulta o catálogo e, nas próximas entregas, registra as próprias vendas e vê os próprios números.
 
+## Vendas de transplante
+A venda de paciente modelo de transplante escolhe a data da cirurgia no próprio formulário e aparece em `/cirurgias` (`modulos/cirurgias.md`).
+
 ## Importação do catálogo
 Os 12 produtos de 02/11/2026 ficam em `src/modulos/comercial/dados/catalogo-produtos.ts`. A migration `20261103030000_comercial_catalogo` foi gerada por `npx tsx scripts/gerar-sql-catalogo.ts` e usa `INSERT IGNORE` com ids fixos, então não duplica dados nem desfaz edições feitas na tela.
 

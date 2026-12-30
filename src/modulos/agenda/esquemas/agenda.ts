@@ -97,6 +97,7 @@ const esquemaFiltroAgenda = z.object({
   tipos: z.array(z.string()).catch([]),
   turma: z.string().optional().catch(undefined),
   tarefas: z.boolean().catch(true),
+  cirurgias: z.boolean().catch(true),
   desligadas: z.array(z.string()).catch([]),
 });
 export type FiltroAgenda = {
@@ -104,11 +105,12 @@ export type FiltroAgenda = {
   tipos: string[];
   turma?: string;
   tarefas: boolean;
+  cirurgias: boolean;
   desligadas: string[];
 };
 
 export function filtroDoCookie(valor?: string): FiltroAgenda {
-  const padrao: FiltroAgenda = { tipos: [], tarefas: true, desligadas: [] };
+  const padrao: FiltroAgenda = { tipos: [], tarefas: true, cirurgias: true, desligadas: [] };
   if (!valor) return padrao;
   try {
     const r = esquemaFiltroAgenda.safeParse(JSON.parse(valor));

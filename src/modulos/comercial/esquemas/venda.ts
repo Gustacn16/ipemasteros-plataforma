@@ -61,6 +61,11 @@ export const esquemaVenda = z
       .refine((v) => v === null || /^\d{10,11}$/.test(v), "WhatsApp inválido"),
     canalId: idOpcional,
     dataEntrega: diaOpcional,
+    /** Vaga de cirurgia (transplante). Ausente = o formulário não tinha o campo; vazio = sem data. */
+    dataCirurgiaId: z
+      .string()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v || null)),
     metodoPagamento: z.enum(FORMAS_PAGAMENTO, "Escolha o método de pagamento"),
     entrada: reaisOpcional,
     numeroParcelas: z

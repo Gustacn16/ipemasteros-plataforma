@@ -56,6 +56,15 @@ Enquanto não há aulas nem ligação do professor com as turmas, valem estas pe
 | `academico:gerenciar` (turmas, alunos, matrículas e professores) | ✅ | ✅ | ✅ | ✅ | — |
 | `academico:importar_alunos` (importar a planilha de alunos) | ✅ | ✅ | — | — | — |
 
+### Cirurgias
+| Permissão | admin | gestor | colaborador | comercial | professor |
+|---|---|---|---|---|---|
+| `cirurgias:ver` (datas, pacientes e checklist) | ✅ | ✅ | ✅ | ✅ | — |
+| `cirurgias:gerenciar` (reservar, marcar o checklist, realizada) | ✅ | ✅ | ✅ | ✅ | — |
+| `cirurgias:gerenciar_datas` (criar, editar e excluir datas) | ✅ | ✅ | — | — | — |
+
+Valores da venda só aparecem para quem vê a equipe no Comercial ou nas próprias vendas.
+
 ### Processos internos
 Wiki da empresa: todo o time interno lê os documentos publicados. Só a gestão escreve e publica.
 

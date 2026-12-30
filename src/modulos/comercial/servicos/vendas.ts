@@ -11,6 +11,7 @@ import {
   lancarAlunoDaVenda,
   moverMatriculaDaVenda,
 } from "@/modulos/academico/servicos/venda-aluno";
+import { aplicarDataDaVenda, liberarVaga } from "@/modulos/cirurgias/servicos/reserva";
 import { intervaloDoPeriodo } from "@/modulos/tarefas/regras/relatorio";
 import type { DadosVenda, FiltrosVendas } from "../esquemas/venda";
 import { podeEditarVenda, valorTotal, vendedorPermitido } from "../regras/venda";
@@ -69,6 +70,7 @@ const selecaoVenda = {
   vendedor: { select: { nome: true } },
   canal: { select: { nome: true } },
   matricula: { select: { turmaId: true, turma: { select: { nome: true } } } },
+  cirurgia: { select: { dataId: true, data: { select: { dia: true, descricao: true } } } },
 } satisfies Prisma.VendaSelect;
 
 export async function listarVendas(ator: UsuarioAtual, filtros: FiltrosVendas) {
@@ -90,10 +92,11 @@ export async function listarVendas(ator: UsuarioAtual, filtros: FiltrosVendas) {
     select: selecaoVenda,
   });
 
-  const linhas = vendas.map(({ criadoEm, produto, oferta, vendedor, canal, matricula, ...v }) => ({
+  const linhas = vendas.map(({ criadoEm, produto, oferta, vendedor, canal, matricula, cirurgia, ...v }) => ({
     ...v,
     turmaId: matricula?.turmaId ?? null,
     turmaNome: matricula?.turma.nome ?? null,
+    dataCirurgia: cirurgia?.dataId && cirurgia.data ? { id: cirurgia.dataId, dia: paraDia(cirurgia.data.dia), descricao: cirurgia.data.descricao } : null,
     dataVenda: paraDia(v.dataVenda),
     dataEntradaLead: diaOuNulo(v.dataEntradaLead),
     dataEntrega: diaOuNulo(v.dataEntrega),
@@ -171,6 +174,14 @@ export async function criarVenda(ator: UsuarioAtual, dados: DadosVenda) {
     await exigirTurmaDaVenda(tx, dados.produtoId, dados.turmaId, { criando: true, turmaAtualId: null });
     const venda = await tx.venda.create({ data: { ...campos, criadoPorId: ator.id }, select: { id: true } });
     if (dados.turmaId) await lancarAlunoDaVenda(tx, ator.id, { vendaId: venda.id, turmaId: dados.turmaId, nome: dados.nomeCliente, whatsapp: dados.whatsappCliente, dataVenda: dados.dataVenda });
+    const diaCirurgia = await aplicarDataDaVenda(tx, ator.id, {
+      vendaId: venda.id,
+      produtoId: dados.produtoId,
+      dataCirurgiaId: dados.dataCirurgiaId,
+      atualId: null,
+    });
+    // A entrega da venda de transplante é o dia da cirurgia.
+    if (diaCirurgia) await tx.venda.update({ where: { id: venda.id }, data: { dataEntrega: diaCirurgia } });
     // Sem nome nem WhatsApp do cliente no log.
     await registrarAuditoria(
       { usuarioId: ator.id, acao: "venda.criada", entidade: "Venda", entidadeId: venda.id, diff: { valorTotal: campos.valorTotal } },
@@ -209,7 +220,13 @@ export async function editarVenda(ator: UsuarioAtual, id: string, dados: DadosVe
       valorParcela: atual.valorParcela.toFixed(2),
     });
     const alterados = (Object.keys(campos) as (keyof typeof campos)[]).filter((k) => comparavel(campos[k]) !== comparavel(antes[k]));
-    await tx.venda.update({ where: { id }, data: campos });
+    const diaCirurgia = await aplicarDataDaVenda(tx, ator.id, {
+      vendaId: id,
+      produtoId: dados.produtoId,
+      dataCirurgiaId: dados.dataCirurgiaId,
+      atualId: atual.cirurgia?.dataId ?? null,
+    });
+    await tx.venda.update({ where: { id }, data: { ...campos, ...(diaCirurgia ? { dataEntrega: diaCirurgia } : {}) } });
     if (dados.turmaId && dados.turmaId !== turmaAtualId) {
       const movida = await moverMatriculaDaVenda(tx, ator.id, id, dados.turmaId);
       if (movida === "sem_matricula") {
@@ -235,6 +252,7 @@ export async function excluirVenda(ator: UsuarioAtual, id: string) {
     const venda = await exigirVendaEditavel(tx, ator, id);
     await tx.venda.update({ where: { id }, data: { excluidoEm: new Date() } });
     await cancelarMatriculaDaVenda(tx, ator.id, id);
+    await liberarVaga(tx, ator.id, id);
     await registrarAuditoria(
       { usuarioId: ator.id, acao: "venda.excluida", entidade: "Venda", entidadeId: id, diff: { valorTotal: venda.valorTotal.toFixed(2) } },
       tx,

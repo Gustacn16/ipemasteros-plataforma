@@ -73,6 +73,7 @@ A checagem é feita no servidor, em toda página, Server Action e Route Handler.
 ## Integrações
 - **Tarefas:** a camada de tarefas lê as entregas do módulo Tarefas e abre a tarefa na lista dela.
 - **Google Agenda / Outlook (entrega 2):** leitura por link iCal secreto e assinatura `.ics` do calendário da IPEMaster. A cifra dos links vira a ADR `0005-cifra-de-links-de-agenda.md`: a chave deriva de `BETTER_AUTH_SECRET`, então trocar esse segredo obriga as pessoas a colarem os links de novo.
+- **Cirurgias:** camada com as datas de cirurgia e as vagas ocupadas, sem nome de paciente, para quem tem `cirurgias:ver`.
 - **Acadêmico:** por enquanto a turma do evento é texto livre. O vínculo com as turmas do Acadêmico fica para depois.
 
 ## Fora do escopo (v1)

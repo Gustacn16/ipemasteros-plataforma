@@ -2,6 +2,7 @@ import { CheckSquareIcon } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import type { DataNaAgenda } from "@/modulos/cirurgias/servicos/cirurgias";
 import type { EventoAgenda } from "../servicos/eventos";
 import type { TarefaNaAgenda } from "../servicos/tarefas-na-agenda";
 
@@ -76,6 +77,23 @@ export function itensDaAgenda(
       }),
     ),
   ];
+}
+
+/** Datas de cirurgia na agenda: quantas vagas estão ocupadas, sem nome de paciente. */
+export function itensDeCirurgia(datas: DataNaAgenda[]): ItemAgenda[] {
+  return datas.map((d) => ({
+    id: `cirurgia-${d.id}`,
+    tipo: "evento",
+    titulo: `Cirurgias: ${d.ocupadas} de ${d.vagas} vagas`,
+    inicio: d.dia,
+    fim: d.dia,
+    horaInicio: null,
+    horaFim: null,
+    cor: "var(--perigo)",
+    href: "/cirurgias",
+    detalhe: d.descricao,
+    rotuloTipo: "Cirurgia",
+  }));
 }
 
 /**

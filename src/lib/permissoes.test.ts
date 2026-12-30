@@ -378,3 +378,14 @@ describe("permissão da API oficial do WhatsApp", () => {
     }
   });
 });
+
+describe("permissões de Cirurgias", () => {
+  it("o time interno usa; só a gestão mexe nas datas; professor e aluno ficam de fora", () => {
+    for (const papel of ["admin", "gestor", "colaborador", "comercial"] as const) {
+      expect(temPermissao(papel, "cirurgias:ver")).toBe(true);
+      expect(temPermissao(papel, "cirurgias:gerenciar")).toBe(true);
+      expect(temPermissao(papel, "cirurgias:gerenciar_datas")).toBe(papel === "admin" || papel === "gestor");
+    }
+    for (const papel of ["professor", "aluno"] as const) expect(temPermissao(papel, "cirurgias:ver")).toBe(false);
+  });
+});

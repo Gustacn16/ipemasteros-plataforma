@@ -62,14 +62,15 @@ describe("esquemaTipo", () => {
 });
 
 describe("filtroDoCookie", () => {
-  const padrao = { tipos: [], tarefas: true, desligadas: [] };
+  const padrao = { tipos: [], tarefas: true, cirurgias: true, desligadas: [] };
   it("lixo ou vazio vira o padrão", () => {
     expect(filtroDoCookie("lixo")).toEqual(padrao);
     expect(filtroDoCookie(undefined)).toEqual(padrao);
   });
   it("preserva tipos", () => {
     const f = filtroDoCookie(JSON.stringify({ visao: "semana", tipos: ["a", "b"], tarefas: false, desligadas: ["x"] }));
-    expect(f).toEqual({ visao: "semana", tipos: ["a", "b"], tarefas: false, desligadas: ["x"] });
+    // Cookie salvo antes da camada de cirurgias: ela entra ligada.
+    expect(f).toEqual({ visao: "semana", tipos: ["a", "b"], tarefas: false, cirurgias: true, desligadas: ["x"] });
   });
 });
 

@@ -28,6 +28,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
     ...(temPermissao(usuario.papel, "academico:ver") ? [{ href: "/academico", rotulo: "Acadêmico", icone: "academico" } as const] : []),
     ...(temPermissao(usuario.papel, "processos:ver") ? [{ href: "/processos", rotulo: "Processos", icone: "processos" } as const] : []),
     ...(temPermissao(usuario.papel, "comercial:ver") ? [{ href: "/comercial", rotulo: "Comercial", icone: "comercial" } as const] : []),
+    ...(temPermissao(usuario.papel, "cirurgias:ver") ? [{ href: "/cirurgias", rotulo: "Cirurgias", icone: "cirurgias" } as const] : []),
     ...(verPlanejamento || lancaPlanejamento
       ? [{ href: verPlanejamento ? "/planejamento" : "/planejamento/lancar", rotulo: "Planejamento", icone: "planejamento" } as const]
       : []),

@@ -8,6 +8,7 @@ import { esquemaFiltrosVendas } from "@/modulos/comercial/esquemas/venda";
 import { listarCanais } from "@/modulos/comercial/servicos/canais";
 import { listarProdutosDoFiltro, listarProdutosParaVenda } from "@/modulos/comercial/servicos/produtos";
 import { listarVendas, listarVendedores, listarVendedoresDoFiltro } from "@/modulos/comercial/servicos/vendas";
+import { datasComVaga } from "@/modulos/cirurgias/servicos/reserva";
 import { diaEmSaoPaulo } from "@/modulos/tarefas/regras/prazo";
 
 export const metadata: Metadata = { title: "Vendas — IPEMaster OS" };
@@ -28,13 +29,14 @@ export default async function PaginaVendas({ searchParams }: PageProps<"/comerci
     canal: texto(busca.canal),
   });
 
-  const [{ vendas, total, intervalo, equipe }, produtos, produtosDoFiltro, vendedores, vendedoresDoFiltro, canais] = await Promise.all([
+  const [{ vendas, total, intervalo, equipe }, produtos, produtosDoFiltro, vendedores, vendedoresDoFiltro, canais, datasCirurgia] = await Promise.all([
     listarVendas(usuario, filtros),
     listarProdutosParaVenda(),
     listarProdutosDoFiltro(),
     listarVendedores(),
     listarVendedoresDoFiltro(),
     listarCanais(),
+    datasComVaga(),
   ]);
   const canaisAtivos = canais.filter((c) => c.ativo);
 
@@ -70,6 +72,7 @@ export default async function PaginaVendas({ searchParams }: PageProps<"/comerci
           produtos={produtos}
           vendedores={vendedores}
           canais={canaisAtivos}
+          datasCirurgia={datasCirurgia}
           usuario={{ id: usuario.id, nome: usuario.nome }}
           podeEscolherVendedor={temPermissao(usuario.papel, "comercial:gerenciar_vendas")}
           hoje={diaEmSaoPaulo(new Date())}

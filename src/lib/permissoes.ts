@@ -46,6 +46,9 @@ export type Permissao =
   | "comercial:gerenciar_integracao_meta"
   | "comercial:importar_historico"
   | "comercial:gerenciar_aviso_venda"
+  | "cirurgias:ver"
+  | "cirurgias:gerenciar"
+  | "cirurgias:gerenciar_datas"
   | "academico:ver"
   | "academico:gerenciar"
   | "academico:importar_alunos"
@@ -98,6 +101,9 @@ const COMERCIAL_GESTAO: readonly Permissao[] = [
   "comercial:atribuir_campanhas",
 ];
 
+// Datas de cirurgia, pacientes e checklist: todo o time interno. Criar e mudar as datas é da gestão.
+const CIRURGIAS_GESTAO: readonly Permissao[] = ["cirurgias:ver", "cirurgias:gerenciar", "cirurgias:gerenciar_datas"];
+
 // Importar a planilha grava dados pessoais em lote: só admin e gestor.
 const ACADEMICO_GESTAO: readonly Permissao[] = ["academico:ver", "academico:gerenciar", "academico:importar_alunos"];
 
@@ -121,6 +127,8 @@ const PERMISSOES_COLABORADOR: readonly Permissao[] = [
   "agenda:editar_institucional",
   "academico:ver",
   "academico:gerenciar",
+  "cirurgias:ver",
+  "cirurgias:gerenciar",
   // Processos internos (wiki da empresa): todo o time lê.
   "processos:ver",
   // Planejamento: só lança os indicadores em que é responsável (regra no serviço).
@@ -140,6 +148,7 @@ const PERMISSOES_POR_PAPEL: Record<Papel, readonly Permissao[]> = {
     ...CONTEUDO_GESTAO,
     ...AGENDA_GESTAO,
     ...COMERCIAL_GESTAO,
+    ...CIRURGIAS_GESTAO,
     ...ACADEMICO_GESTAO,
     ...WHATSAPP_GESTAO,
     ...PROCESSOS_GESTAO,
@@ -169,6 +178,7 @@ const PERMISSOES_POR_PAPEL: Record<Papel, readonly Permissao[]> = {
     ...CONTEUDO_GESTAO,
     ...AGENDA_GESTAO,
     ...COMERCIAL_GESTAO,
+    ...CIRURGIAS_GESTAO,
     ...ACADEMICO_GESTAO,
     ...WHATSAPP_GESTAO,
     ...PROCESSOS_GESTAO,

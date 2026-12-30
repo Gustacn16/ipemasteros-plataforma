@@ -7,6 +7,9 @@ import { Alert, AlertDescription } from "@/componentes/ui/alert";
 import { Button } from "@/componentes/ui/button";
 import { Label } from "@/componentes/ui/label";
 import { formatarReais, lerReais } from "@/lib/dinheiro";
+import { EscolhaData } from "@/modulos/cirurgias/componentes/escolha-data";
+import { ehCirurgico } from "@/modulos/cirurgias/regras/cirurgia";
+import type { DataComVaga } from "@/modulos/cirurgias/servicos/reserva";
 import { avisar } from "@/modulos/tarefas/componentes/avisar";
 import { excluirVendaAcao, salvarVendaAcao } from "../acoes/vendas";
 import { FORMAS_PAGAMENTO, ROTULO_FORMA_PAGAMENTO } from "../esquemas/produto";
@@ -26,10 +29,14 @@ export type OpcoesVenda = {
   podeEscolherVendedor: boolean;
   /** "AAAA-MM-DD" de hoje em São Paulo. */
   hoje: string;
+  /** Datas de cirurgia com vaga, para as vendas de transplante. */
+  datasCirurgia: DataComVaga[];
 };
 
 type Props = OpcoesVenda & {
   venda: LinhaVenda | null;
+  /** Data já escolhida ao abrir pela tela de Cirurgias. */
+  dataCirurgiaInicial?: string;
   somenteLeitura: boolean;
   fechar: () => void;
 };
@@ -67,6 +74,8 @@ export function FormularioVenda({
   usuario,
   podeEscolherVendedor,
   hoje,
+  datasCirurgia,
+  dataCirurgiaInicial,
   venda,
   somenteLeitura,
   fechar,
@@ -84,11 +93,17 @@ export function FormularioVenda({
   const [produtoId, setProdutoId] = useState(venda?.produtoId ?? "");
   const [ofertaId, setOfertaId] = useState(venda?.ofertaId ?? "");
   const [turmaId, setTurmaId] = useState(venda?.turmaId ?? "");
+  const [dataCirurgiaId, setDataCirurgiaId] = useState(venda?.dataCirurgia?.id ?? dataCirurgiaInicial ?? "");
   const [entrada, setEntrada] = useState(venda ? paraCampo(venda.entrada) : "");
   const [parcelas, setParcelas] = useState(venda ? String(venda.numeroParcelas) : "1");
   const [valorParcela, setValorParcela] = useState(venda ? paraCampo(venda.valorParcela) : "");
 
   const ofertas = opcoesProduto.find((p) => p.id === produtoId)?.ofertas ?? [];
+  const produtoEscolhido = opcoesProduto.find((p) => p.id === produtoId);
+  const cirurgico = produtoEscolhido ? ehCirurgico(produtoEscolhido) : false;
+  // A data que a venda já tem continua como opção, mesmo lotada ou no passado.
+  const atual = venda?.dataCirurgia;
+  const datas = atual && !datasCirurgia.some((d) => d.id === atual.id) ? [{ ...atual, livres: 0 }, ...datasCirurgia] : datasCirurgia;
   const turmas = opcoesProduto.find((p) => p.id === produtoId)?.turmas ?? [];
 
   function aplicarOferta(id: string) {
@@ -238,8 +253,17 @@ export function FormularioVenda({
               </option>
             ))}
           </Selecao>
-          <Campo rotulo="Data de entrega" name="dataEntrega" type="date" defaultValue={venda?.dataEntrega ?? ""} erros={e?.dataEntrega} />
+          {!(cirurgico && dataCirurgiaId) && (
+            <Campo rotulo="Data de entrega" name="dataEntrega" type="date" defaultValue={venda?.dataEntrega ?? ""} erros={e?.dataEntrega} />
+          )}
         </div>
+        {cirurgico && (
+          <div className="grid gap-2">
+            <p className="text-sm font-medium">Data da cirurgia</p>
+            <input type="hidden" name="dataCirurgiaId" value={dataCirurgiaId} />
+            <EscolhaData datas={datas} escolhida={dataCirurgiaId || null} aoEscolher={(id) => setDataCirurgiaId(id ?? "")} comSemData />
+          </div>
+        )}
 
         <div className="bg-muted/30 grid gap-4 rounded-lg border p-4">
           <p className="font-medium">Forma de pagamento</p>

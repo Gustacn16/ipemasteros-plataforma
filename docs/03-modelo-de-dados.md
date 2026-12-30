@@ -23,6 +23,7 @@ Visão geral das entidades e de como os módulos se relacionam. Os campos detalh
 | Acadêmico | `Curso`, `Turma`, `Disciplina`, `Aula`, `Professor`, `Aluno`, `Matricula`, `Presenca`, `Fornecedor`, `TurmaFornecedor`, `ModeloAvaliacao`, `PerguntaAvaliacao`, `RespostaAvaliacao` |
 | Conteúdo | `Canal`, `Campanha`, `Publicacao`, `PublicacaoCanal`, `MidiaPublicacao` |
 | Comercial | `Produto`, `OfertaProduto`, `LinkProduto`, `CanalVenda`, `Venda`, `MetaVenda` (Kommo e Meta Ads depois) |
+| Cirurgias | `DataCirurgia`, `Cirurgia` |
 | WhatsApp | `NumeroWhatsapp`, `ComandoWhatsapp`, `ContatoWhatsapp`, `ConversaWhatsapp`, `NumeroNoGrupo`, `MensagemWhatsapp` |
 | Planejamento | `PlanoAnual`, `PremissaProdutoPlano`, `TurmaPlano`, `MetaAvulsaPlano`, `FechamentoMesPlano`, `IndicadorPlano`, `MetaMensalIndicador`, `RealizadoMensalIndicador` |
 | Processos | `CategoriaProcesso`, `AreaProcesso`, `DocumentoProcesso`, `VersaoDocumentoProcesso`, `LigacaoDocumentoProcesso` |
@@ -87,6 +88,7 @@ erDiagram
 - **Agenda ↔ entidades:** a Agenda não grava nada nas tabelas de outros módulos. A camada de tarefas lê as entregas de `Tarefa` na hora. Os eventos da agenda pessoal (`AgendaExterna`, link iCal cifrado) são lidos do Google ou do Outlook e nunca vão para o banco. `AssinaturaAgenda` guarda só o hash do token do link `.ics`. Detalhes em `modulos/agenda.md`.
 - **Professor ↔ Usuario:** `Professor.usuarioId?` é opcional. Um professor pode ser cadastrado antes de receber acesso.
 - **Comercial ↔ Acadêmico:** o `Produto` do Comercial é o catálogo único; as turmas do Acadêmico vão apontar para ele (ver `modulos/comercial.md`).
+- **Cirurgias ↔ Comercial:** `Cirurgia.vendaId` é único; o paciente é a própria `Venda` de transplante. Detalhes em `modulos/cirurgias.md`.
 - **WhatsApp ↔ Acadêmico e Core:** `ContatoWhatsapp` liga-se a `Aluno` ou `Usuario` pelo telefone (`alunoId?`, `usuarioId?`, `SetNull` ao apagar). O grupo (`ConversaWhatsapp` com `tipo = grupo`) pode apontar para uma `Turma` (`turmaId?`). `ResumoGrupo` (resumo diário por grupo, único por conversa + dia, apagado junto com a conversa) liga-se a `ConversaWhatsapp` e, opcionalmente, a `LoteIa` (`SetNull`); `ConfiguracaoWhatsapp` guarda modelo e limite mensal da IA do WhatsApp. O WhatsApp nunca grava nas tabelas desses módulos. Detalhes em `modulos/whatsapp.md`.
 - **Planejamento ↔ Comercial e Conteúdo:** `PremissaProdutoPlano`, `TurmaPlano` e `MetaAvulsaPlano` apontam para `Produto`. O realizado é lido na hora de `Venda`, `MetricaDiariaAnuncio`, `MetricaContaInstagram` e `Publicacao`; o Planejamento nunca grava nessas tabelas. A meta do mês fechado fica em `FechamentoMesPlano` (retrato JSON). Detalhes em `modulos/planejamento.md`.
 
