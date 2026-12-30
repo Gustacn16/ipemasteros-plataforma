@@ -4,6 +4,7 @@ import "dotenv/config";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { hashPassword } from "better-auth/crypto";
 import { PrismaClient, type Papel } from "../src/generated/prisma/client";
+import { urlDoDriver } from "../src/lib/url-banco";
 
 const url = process.env.DATABASE_URL ?? "";
 if (process.env.NODE_ENV === "production" || /prod/i.test(url)) {
@@ -11,7 +12,7 @@ if (process.env.NODE_ENV === "production" || /prod/i.test(url)) {
   process.exit(1);
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaMariaDb(url.replace(/^mysql:\/\//, "mariadb://")) });
+const prisma = new PrismaClient({ adapter: new PrismaMariaDb(urlDoDriver(url)) });
 
 // Senha comum a todos os usuários de desenvolvimento (só existe no banco de dev).
 const SENHA_DEV = process.env.SEED_SENHA ?? "ipemaster-dev-2026";
