@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import type { UsuarioAtual } from "@/lib/sessao";
 import { diaEmSaoPaulo } from "@/modulos/tarefas/regras/prazo";
 import type { DadosDataCirurgia } from "../esquemas/cirurgia";
-import { diasAte, faltaPagar, pendencias, situacaoDoPaciente, type Checklist, type Passo } from "../regras/cirurgia";
+import { diasAte, ehCirurgico, faltaPagar, pendencias, situacaoDoPaciente, type Checklist, type Passo } from "../regras/cirurgia";
 import { liberarVaga, reservarVaga, type Tx } from "./reserva";
 
 const NAO_ENCONTRADO = "Não encontrado.";
@@ -18,10 +18,13 @@ function exigir(ator: UsuarioAtual, permissao: Permissao) {
   if (!temPermissao(ator.papel, permissao)) throw new ErroPermissao(permissao);
 }
 
-/** Vendas que são cirurgia: mesma regra de `ehCirurgico` (a collation do MySQL ignora maiúsculas). */
-const VENDA_CIRURGICA = {
+/**
+ * Vendas de paciente modelo; quais são cirurgia quem decide é `ehCirurgico`, já em memória.
+ * Nada de `contains` aqui: o LIKE do Prisma dá erro no banco da Hostinger.
+ */
+const VENDA_DE_PACIENTE = {
   excluidoEm: null,
-  produto: { tipo: "paciente_modelo", nome: { contains: "transplante" } },
+  produto: { tipo: "paciente_modelo" },
 } satisfies Prisma.VendaWhereInput;
 
 /** Valores da venda: a mesma regra do Comercial (quem não vê a equipe só vê os das próprias vendas). */
@@ -31,9 +34,9 @@ const veValor = (ator: UsuarioAtual, vendedorId: string) => temPermissao(ator.pa
 export async function painelCirurgias(ator: UsuarioAtual) {
   exigir(ator, "cirurgias:ver");
   const hoje = diaEmSaoPaulo(new Date());
-  const [vendas, datas] = await Promise.all([
+  const [vendasDePaciente, datas] = await Promise.all([
     prisma.venda.findMany({
-      where: VENDA_CIRURGICA,
+      where: VENDA_DE_PACIENTE,
       orderBy: { dataVenda: "desc" },
       select: {
         id: true,
@@ -44,7 +47,7 @@ export async function painelCirurgias(ator: UsuarioAtual) {
         dataEntrega: true,
         entrada: true,
         valorTotal: true,
-        produto: { select: { nome: true } },
+        produto: { select: { nome: true, tipo: true } },
         cirurgia: { include: { data: { select: { dia: true } } } },
       },
     }),
@@ -54,7 +57,7 @@ export async function painelCirurgias(ator: UsuarioAtual) {
     }),
   ]);
 
-  const pacientes = vendas.map((v) => {
+  const pacientes = vendasDePaciente.filter((v) => ehCirurgico(v.produto)).map((v) => {
     const c = v.cirurgia;
     const checklist: Checklist = {
       entradaPaga: c?.entradaPaga ?? Number(v.entrada) > 0,
@@ -117,8 +120,8 @@ export async function datasParaAgenda(ator: UsuarioAtual, { de, ate }: { de: str
 export type DataNaAgenda = Awaited<ReturnType<typeof datasParaAgenda>>[number];
 
 async function exigirVenda(tx: Tx, vendaId: string) {
-  const venda = await tx.venda.findFirst({ where: { ...VENDA_CIRURGICA, id: vendaId }, select: { id: true, vendedorId: true } });
-  if (!venda) throw new ErroNegocio(NAO_ENCONTRADO);
+  const venda = await tx.venda.findFirst({ where: { ...VENDA_DE_PACIENTE, id: vendaId }, select: { id: true, vendedorId: true, produto: { select: { nome: true, tipo: true } } } });
+  if (!venda || !ehCirurgico(venda.produto)) throw new ErroNegocio(NAO_ENCONTRADO);
   return venda;
 }
 
